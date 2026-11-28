@@ -1405,18 +1405,18 @@ document.addEventListener('DOMContentLoaded', function () {
                         </div>
 
                         <div class="table-responsive">
-                            <table class="table setup-table align-middle">
+                            <table class="table setup-table align-middle" data-user-sort>
                                 <thead>
                                     <tr>
                                         <th style="width: 50px;">#</th>
-                                        <th>Driver</th>
-                                        <th>Call Sign</th>
-                                        <th>Assigned Vehicle</th>
-                                        <th>Contact Details</th>
-                                        <th>Live Status</th>
-                                        <th>Address & Location</th>
-                                        <th>BF Balance</th>
-                                        <th class="text-end" style="padding-right: 20px;">Actions</th>
+                                        <th data-sort-key="name">Driver</th>
+                                        <th data-sort-key="callsign">Call Sign</th>
+                                        <th data-sort-key="vehicles">Assigned Vehicle</th>
+                                        <th data-sort-key="email">Contact Details</th>
+                                        <th data-sort-key="status">Live Status</th>
+                                        <th data-sort-key="address">Address & Location</th>
+                                        <th data-sort-key="balance" data-sort-type="number">BF Balance</th>
+                                        <th data-no-sort class="text-end" style="padding-right: 20px;">Actions</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -1436,6 +1436,7 @@ document.addEventListener('DOMContentLoaded', function () {
                                             $vSearchStr = implode(' ', $vSearchParts);
                                         @endphp
                                         <tr class="driver-row"
+                                            data-balance="{{ $bfVal }}"
                                             data-name="{{ strtolower($driver['name'] ?? '') }}"
                                             data-callsign="{{ strtolower($driver['call_sign'] ?? '') }}"
                                             data-email="{{ strtolower($driver['email'] ?? '') }}"
@@ -2783,4 +2784,8 @@ window.confirmDeleteStaffAccount = function(staffId, staffName) {
     }
 };
 </script>
+@endpush
+
+@push('scripts')
+<script src="{{ asset('assets/js/list-sorting.js') }}"></script>
 @endpush

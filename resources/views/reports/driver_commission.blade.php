@@ -400,7 +400,7 @@
             <span class="badge bg-light text-dark border px-2 py-1">{{ count($account_bookings) }} Bookings</span>
         </div>
         <div class="table-responsive p-0">
-            <table class="table table-hover report-table align-middle mb-0">
+            <table data-user-sort class="table table-hover report-table align-middle mb-0">
                 <thead>
                     <tr>
                         <th>Date</th>
@@ -409,17 +409,17 @@
                         <th>From</th>
                         <th>Via</th>
                         <th>To</th>
-                        <th>WT/C</th>
-                        <th>Income (£)</th>
-                        <th>Extra</th>
-                        <th>Park</th>
+                        <th data-sort-type="number">WT/C</th>
+                        <th data-sort-type="number">Income (£)</th>
+                        <th data-sort-type="number">Extra</th>
+                        <th data-sort-type="number">Park</th>
                         <th>Veh</th>
                     </tr>
                 </thead>
                 <tbody>
                     @forelse($account_bookings as $b)
                     <tr>
-                        <td>{{ \Carbon\Carbon::parse($b['date'])->format('d-M-Y') }}</td>
+                        <td data-sort-value="{{ \Carbon\Carbon::parse($b['date'])->format('Y-m-d') }}">{{ \Carbon\Carbon::parse($b['date'])->format('d-M-Y') }}</td>
                         <td>{{ \Carbon\Carbon::parse($b['time'])->format('H:i') }}</td>
                         <td class="fw-semibold text-dark">{{ $b['booking_id'] ?? '-' }}</td>
                         <td>{{ $b['from'] ?? '-' }}</td>
@@ -463,7 +463,7 @@
             <span class="badge bg-light text-dark border px-2 py-1">{{ count($cash_bookings) }} Bookings</span>
         </div>
         <div class="table-responsive p-0">
-            <table class="table table-hover report-table align-middle mb-0">
+            <table data-user-sort class="table table-hover report-table align-middle mb-0">
                 <thead>
                     <tr>
                         <th>Date</th>
@@ -472,16 +472,16 @@
                         <th>From</th>
                         <th>Via</th>
                         <th>To</th>
-                        <th>WT/C</th>
-                        <th>Income (£)</th>
-                        <th>Extra</th>
+                        <th data-sort-type="number">WT/C</th>
+                        <th data-sort-type="number">Income (£)</th>
+                        <th data-sort-type="number">Extra</th>
                         <th>Veh</th>
                     </tr>
                 </thead>
                 <tbody>
                     @forelse($cash_bookings as $b)
                     <tr>
-                        <td>{{ \Carbon\Carbon::parse($b['date'])->format('d-M-Y') }}</td>
+                        <td data-sort-value="{{ \Carbon\Carbon::parse($b['date'])->format('Y-m-d') }}">{{ \Carbon\Carbon::parse($b['date'])->format('d-M-Y') }}</td>
                         <td>{{ \Carbon\Carbon::parse($b['time'])->format('H:i') }}</td>
                         <td class="fw-semibold text-dark">{{ $b['booking_id'] ?? '-' }}</td>
                         <td>{{ $b['from'] ?? '-' }}</td>
@@ -913,5 +913,6 @@ document.addEventListener("DOMContentLoaded", function() {
 });
 </script>
 
+<script src="{{ asset('assets/js/list-sorting.js') }}"></script>
 @endsection
 

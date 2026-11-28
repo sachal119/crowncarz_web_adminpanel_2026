@@ -108,11 +108,10 @@
 }
 
 </style>
-<!-- Flatpickr 24-hour time picker with dropdown -->
-<!--<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">-->
-<!--<script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>-->
 <meta name="csrf-token" content="{{ csrf_token() }}">
 @section('content')
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
+@include('partials.calendar_styles')
 <div class="container-fluid mt-3 px-2 px-md-3">
     <div class="mb-3">
   <!--<h6 class="fw-bold mb-2">Actions</h6>-->
@@ -435,7 +434,7 @@
 @endphp
             <div class="row g-2 g-md-3">
               <div class="col-12 col-md-2 mb-2 mb-md-3">
-                <label class="form-label fs-6 fs-md-6">Pickup Date</label>
+                <label for="pickup_date" class="form-label fs-6 fs-md-6">Pickup Date</label>
                 <input type="date" name="pickup_date" id="pickup_date" class="form-control rounded-3 shadow-sm"
                        value="{{ old('pickup_date', $pickupDate) }}" required>
               </div>
@@ -3253,6 +3252,19 @@ document.addEventListener('DOMContentLoaded', function() {
 </script>
 
 @push('scripts')
+<script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    if (typeof flatpickr !== 'function') return;
+
+    flatpickr('#pickup_date', {
+        mode: 'single',
+        dateFormat: 'Y-m-d',
+        disableMobile: true,
+        clickOpens: true
+    });
+});
+</script>
 <script>
     const IS_EDIT_MODE = @json(isset($booking));
     window.globalAutocompleteApiKey = '';

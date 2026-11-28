@@ -114,10 +114,10 @@
                     <form method="GET" action="{{ route('reports.driver_commission') }}">
                         <div class="mb-3">
                             <label class="form-label fw-semibold">Select Driver No</label>
-                            <select name="driver_id" id="driverSelect" class="form-select" required>
+                            <select name="driver_id" id="driverSelect" data-user-sort class="form-select" required>
                                 <option value="">-- Select Driver --</option>
                                 @foreach($driversList as $driver)
-                                    <option value="{{ $driver['id'] }}">{{ !empty($driver['call_sign']) ? '[' . $driver['call_sign'] . '] ' : '' }}{{ $driver['name'] }}</option>
+                                    <option data-callsign="{{ $driver['call_sign'] ?? '' }}" data-name="{{ $driver['name'] }}" value="{{ $driver['id'] }}">{{ !empty($driver['call_sign']) ? '[' . $driver['call_sign'] . '] ' : '' }}{{ $driver['name'] }}</option>
                                 @endforeach
                             </select>
                         </div>
@@ -333,4 +333,5 @@ $(document).ready(function() {
 });
 </script>
 
+<script src="{{ asset('assets/js/list-sorting.js') }}"></script>
 @endsection

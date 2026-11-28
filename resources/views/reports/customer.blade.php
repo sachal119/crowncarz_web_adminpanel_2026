@@ -402,7 +402,7 @@
 
         <!-- Bookings Data Table -->
         <div class="table-responsive">
-            <table class="table invoice-table align-middle">
+            <table data-user-sort class="table invoice-table align-middle">
                 <thead>
                     <tr>
                         <th style="width: 9%;">Ref#</th>
@@ -411,8 +411,8 @@
                         <th style="width: 15%;">Via</th>
                         <th style="width: 17%;">Dropoff Location</th>
                         <th style="width: 8%;">Vehicle</th>
-                        <th style="width: 7%;" class="text-end">Fare</th>
-                        <th style="width: 6%;" class="text-end">Parking</th>
+                        <th style="width: 7%;" class="text-end" data-sort-type="number">Fare</th>
+                        <th style="width: 6%;" class="text-end" data-sort-type="number">Parking</th>
                         <th style="width: 9%;">Comments</th>
                     </tr>
                 </thead>
@@ -433,7 +433,7 @@
                             <td>
                                 <span class="ref-pill">{{ $booking->ref_no ?? ($booking->id ?? '-') }}</span>
                             </td>
-                            <td>
+                            <td data-sort-value="{{ !empty($booking->pickup_time) ? \Carbon\Carbon::parse($booking->pickup_time)->format('Y-m-d H:i:s') : '' }}">
                                 <div class="fw-semibold text-dark" style="white-space: nowrap;">
                                     {{ !empty($booking->pickup_time) ? \Carbon\Carbon::parse($booking->pickup_time)->format('d M Y') : '-' }}
                                 </div>
@@ -708,4 +708,5 @@ if (waCustForm) {
 }
 </script>
 
+<script src="{{ asset('assets/js/list-sorting.js') }}"></script>
 @endsection
