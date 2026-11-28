@@ -58,6 +58,21 @@ public function index()
         }
     }
 
+    // Render the options in natural call-sign order before Select2 initializes.
+    $normalizeCallSign = static fn ($driver) => preg_replace_callback(
+        '/\d+/',
+        static fn ($match) => ltrim($match[0], '0') ?: '0',
+        trim((string) ($driver['call_sign'] ?? ''))
+    );
+    usort($driversList, static function ($a, $b) use ($normalizeCallSign) {
+        $aCallSign = $normalizeCallSign($a);
+        $bCallSign = $normalizeCallSign($b);
+
+        return (($aCallSign === '') <=> ($bCallSign === ''))
+            ?: strnatcasecmp($aCallSign, $bCallSign)
+            ?: strnatcasecmp($a['name'] ?? '', $b['name'] ?? '');
+    });
+
     // ✅ Fetch customers
     $customers = $this->firebase->getCachedData("customers", 300);
     $customersList = [];
