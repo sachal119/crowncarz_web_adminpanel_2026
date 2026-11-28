@@ -9,7 +9,7 @@
             : collator.compare(a, b);
         return result * direction;
     }
-    function controls(target, columns, apply) {
+    function controls(target, columns, apply, defaultKey) {
         const toolbar = document.createElement('div');
         toolbar.className = 'd-flex flex-wrap align-items-center gap-2 p-3 d-print-none';
         const label = document.createElement('label');
@@ -36,6 +36,11 @@
         toolbar.dataset.sortControls = '';
         toolbar.append(label, field, order);
         target.before(toolbar);
+        const defaultIndex = columns.findIndex(column => column.key === defaultKey);
+        if (defaultKey && defaultIndex !== -1) {
+            field.value = String(defaultIndex);
+            update();
+        }
     }
     document.addEventListener('DOMContentLoaded', function () {
         document.querySelectorAll('table[data-user-sort]').forEach(table => {
@@ -64,7 +69,7 @@
                 sorted.forEach(option => select.appendChild(option));
                 select.value = selected;
                 if (window.jQuery && window.jQuery(select).data('select2')) window.jQuery(select).trigger('change.select2');
-            });
+            }, select.dataset.sortDefault);
         });
     });
 })();

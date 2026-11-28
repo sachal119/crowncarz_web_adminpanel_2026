@@ -45,6 +45,48 @@
         top: 6px !important;
     }
 
+    [data-bs-theme="dark"] .select2-container--default .select2-selection--single,
+    [data-bs-theme="dark"] .select2-container--default .select2-dropdown {
+        background-color: #1e293b;
+        border-color: #64748b;
+        color: #f1f5f9;
+    }
+    [data-bs-theme="dark"] .select2-container--default .select2-selection__rendered,
+    [data-bs-theme="dark"] .select2-container--default .select2-results__option {
+        color: #f1f5f9;
+    }
+    [data-bs-theme="dark"] .select2-container--default .select2-selection__placeholder,
+    [data-bs-theme="dark"] .select2-container--default .select2-selection__clear {
+        color: #cbd5e1;
+    }
+    [data-bs-theme="dark"] .select2-container--default .select2-search--dropdown .select2-search__field {
+        background-color: #0f172a;
+        color: #f1f5f9;
+        border: 1px solid #64748b;
+        border-radius: 4px;
+        caret-color: #f1f5f9;
+    }
+    [data-bs-theme="dark"] .select2-container--default .select2-search__field:focus {
+        outline: 2px solid #e6b04a;
+        outline-offset: 1px;
+    }
+    [data-bs-theme="dark"] .select2-container--default .select2-results__option--selected,
+    [data-bs-theme="dark"] .select2-container--default .select2-results__option[aria-selected="true"] {
+        background-color: #334155;
+        color: #ffffff;
+    }
+    [data-bs-theme="dark"] .select2-container--default .select2-results__option--highlighted.select2-results__option--selectable {
+        background-color: #e6b04a;
+        color: #111827;
+    }
+    [data-bs-theme="dark"] .select2-container--default .select2-selection--single .select2-selection__arrow b {
+        border-top-color: #cbd5e1;
+    }
+    [data-bs-theme="dark"] .select2-container--open .select2-selection--single .select2-selection__arrow b {
+        border-top-color: transparent;
+        border-bottom-color: #cbd5e1;
+    }
+
     /* 🔹 Checkbox Dropdown Styles */
     .status-dropdown-btn {
         background-color: #fff;
@@ -114,7 +156,7 @@
                     <form method="GET" action="{{ route('reports.driver_commission') }}">
                         <div class="mb-3">
                             <label class="form-label fw-semibold">Select Driver No</label>
-                            <select name="driver_id" id="driverSelect" data-user-sort class="form-select" required>
+                            <select name="driver_id" id="driverSelect" data-user-sort data-sort-default="callsign" class="form-select" required>
                                 <option value="">-- Select Driver --</option>
                                 @foreach($driversList as $driver)
                                     <option data-callsign="{{ $driver['call_sign'] ?? '' }}" data-name="{{ $driver['name'] }}" value="{{ $driver['id'] }}">{{ !empty($driver['call_sign']) ? '[' . $driver['call_sign'] . '] ' : '' }}{{ $driver['name'] }}</option>
