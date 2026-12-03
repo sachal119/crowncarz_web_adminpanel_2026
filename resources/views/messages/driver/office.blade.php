@@ -124,7 +124,7 @@
 <!-- 🧠 Firebase Chat Logic -->
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-import { getDatabase, ref, onValue, push } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+import { getDatabase, ref, onValue, push, query, limitToLast } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyDf9Ujb0fAaE7CWAtkb5qCUJn5RDsRvPAQ",
@@ -150,6 +150,15 @@ const sendBtn = document.getElementById("sendBtn");
 const chatDriverAvatar = document.getElementById("chatDriverAvatar");
 
 let currentDriverId = null;
+let unsubscribeChat = null;
+let activeChat = null;
+window.addEventListener('pagehide', () => {
+  unsubscribeChat?.();
+  unsubscribeChat = null;
+});
+window.addEventListener('pageshow', (event) => {
+  if (event.persisted && activeChat) openChat(...activeChat);
+});
 let allDrivers = {};
 
 const driversRef = ref(db, "drivers");
@@ -197,7 +206,9 @@ function renderDrivers(drivers) {
 
 driverSearch.addEventListener("input", () => renderDrivers(Object.entries(allDrivers)));
 
-function openChat(driverId, driverName, isOnline) {
+function openChat(driverId, driverName, isOnline, messageLimit = 100) {
+  if (unsubscribeChat) unsubscribeChat();
+  activeChat = [driverId, driverName, isOnline, messageLimit];
   currentDriverId = driverId;
   chatTitle.textContent = driverName;
   chatStatus.textContent = isOnline ? "🟢 Online" : "⚫ Offline";
@@ -207,7 +218,8 @@ function openChat(driverId, driverName, isOnline) {
   chatBox.innerHTML = "";
 
   const chatRef = ref(db, `office_to_driver/${driverId}`);
-  onValue(chatRef, (snapshot) => {
+  unsubscribeChat = onValue(query(chatRef, limitToLast(messageLimit)), (snapshot) => {
+    if (currentDriverId !== driverId) return;
     chatBox.innerHTML = "";
     if (!snapshot.exists()) {
       chatBox.innerHTML = `<div class="text-center text-muted mt-5">No messages yet</div>`;
@@ -215,6 +227,14 @@ function openChat(driverId, driverName, isOnline) {
     }
 
     const messages = Object.values(snapshot.val());
+    if (messages.length >= messageLimit) {
+      const older = document.createElement('button');
+      older.type = 'button';
+      older.className = 'btn btn-sm btn-outline-secondary mb-2';
+      older.textContent = 'Load older messages';
+      older.onclick = () => openChat(driverId, driverName, isOnline, messageLimit + 100);
+      chatBox.appendChild(older);
+    }
     messages.forEach((msg) => {
       const msgDiv = document.createElement("div");
       msgDiv.classList.add("chat-bubble", msg.sender === "office" ? "chat-office ms-auto" : "chat-driver me-auto");

@@ -3,17 +3,37 @@
     "advertisements": {
       ".read": true,
       ".write": false,
-      ".indexOn": ["status", "placement", "start_at", "end_at"]
+      ".indexOn": [
+        "status",
+        "placement",
+        "start_at",
+        "end_at"
+      ]
     },
     "bookings": {
       ".read": "auth != null",
       ".write": "auth != null",
-      ".indexOn": ["ref_no", "pickup_time", "status", "driver_id", "created_at"]
+      ".indexOn": [
+        "ref_no",
+        "pickup_time",
+        "status",
+        "driver_id",
+        "created_at",
+        "phone_no",
+        "email",
+        "id"
+      ]
     },
     "drivers": {
       ".read": "auth != null",
       ".write": "auth != null",
-      ".indexOn": ["id", "raw_id", "status"]
+      ".indexOn": [
+        "id",
+        "raw_id",
+        "status",
+        "email",
+        "phone"
+      ]
     },
     "drivers_live_locations": {
       ".read": "auth != null",
@@ -22,7 +42,9 @@
     "vehicles": {
       ".read": "auth != null",
       ".write": "auth != null",
-      ".indexOn": ["driver_id"]
+      ".indexOn": [
+        "driver_id"
+      ]
     },
     "customers": {
       ".read": "auth != null",
@@ -46,7 +68,10 @@
     },
     "payments": {
       ".read": "auth != null",
-      ".write": "auth != null"
+      ".write": "auth != null",
+      ".indexOn": [
+        "booking_id"
+      ]
     },
     "airports": {
       ".read": true,

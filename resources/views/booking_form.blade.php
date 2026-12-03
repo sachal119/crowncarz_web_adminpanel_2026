@@ -2847,26 +2847,13 @@ document.addEventListener('DOMContentLoaded', function() {
 
 
 <script type="module">
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.11.0/firebase-app.js";
-import { getDatabase, ref, get, child } from "https://www.gstatic.com/firebasejs/10.11.0/firebase-database.js";
-
-const app = initializeApp({ databaseURL: "https://crown-carz-default-rtdb.firebaseio.com/" });
-const db = getDatabase(app);
-
-const firebaseLocations = { airports: {}, stations: {}, ports: {} };
+// Reference data comes from the server cache on both create and edit.
+const firebaseLocations = @json($bookingLocations);
 const $ = (sel) => document.querySelector(sel);
 const normPC = (pc) => (pc || "").toString().replace(/\s+/g, "").toUpperCase();
 
 async function preloadAllLocations() {
-  const cats = ["airports", "stations", "ports"];
-  for (const type of cats) {
-    try {
-      const snap = await get(child(ref(db), type));
-      firebaseLocations[type] = snap.exists() ? snap.val() : {};
-    } catch (e) {
-      console.error("Firebase load error", type, e);
-    }
-  }
+  // Retain the existing async initialization flow without browser Firebase reads.
 }
 
 // Populate datalist with Firebase IDs

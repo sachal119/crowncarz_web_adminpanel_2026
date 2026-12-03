@@ -154,7 +154,13 @@ protected $firebase;
     $phone = $request->phone;
     $email = $request->email;
 
-    $bookings = $this->firebase->getData('bookings') ?? [];
+    $bookings = [];
+    if (is_string($phone) && $phone !== '') {
+        $bookings += $this->firebase->findByField('bookings', 'phone_no', $phone);
+    }
+    if (is_string($email) && $email !== '') {
+        $bookings += $this->firebase->findByField('bookings', 'email', $email);
+    }
     $results = [];
 
     foreach ($bookings as $id => $b) {
@@ -736,7 +742,7 @@ public function searchPreviousBookings(Request $request)
 //     // die;
 
 //         // Fetch driver and account data (if needed for dropdowns)
-//         $drivers = $this->database->getReference('drivers')->getValue() ?? [];
+//         $drivers = $this->firebase->getData('drivers') ?? [];
 //         $accounts = $this->database->getReference('accounts')->getValue() ?? [];
 
 //         return view('bookings.previous', [
@@ -1094,7 +1100,7 @@ public function updateStatusManual(Request $request, $id)
 
         if ($driverId) {
 
-            $drivers = $this->database->getReference('drivers')->getValue();
+            $drivers = $this->firebase->getData('drivers');
 
             if (is_array($drivers)) {
                 foreach ($drivers as $dKey => $driver) {
@@ -1123,7 +1129,7 @@ public function updateStatusManual(Request $request, $id)
         $vehiclePlate = '';
 
         if ($driverNId) {
-            $vehicles = $this->database->getReference('vehicles')->getValue();
+            $vehicles = $this->firebase->getData('vehicles');
 
             if (is_array($vehicles)) {
                 foreach ($vehicles as $vehicle) {
@@ -1628,7 +1634,7 @@ private function formatPhone($phone)
         }
 
         // --- Get payment record from Firebase ---
-        $payments = $this->firebase->getData('payments') ?? [];
+        $payments = $this->firebase->findByField('payments', 'booking_id', $bookingId);
         $paymentKey = null;
         foreach ($payments as $key => $payment) {
             if ($payment['booking_id'] == $bookingId) {
@@ -1646,14 +1652,8 @@ private function formatPhone($phone)
         }
 
         // --- Update booking status to 'confirmed' ---
-        $bookings = $this->firebase->getData('bookings') ?? [];
-        $bookingKey = null;
-        foreach ($bookings as $key => $booking) {
-            if ($key == $bookingId) {
-                $bookingKey = $key;
-                break;
-            }
-        }
+        $bookingKey = $this->firebase->getData('bookings/' . $bookingId) !== null
+            ? $bookingId : null;
 
         if ($bookingKey) {
             $this->firebase->updateData('bookings/' . $bookingKey, [
@@ -1678,7 +1678,7 @@ private function formatPhone($phone)
         }
 
         // --- Update payment status to 'cancelled' ---
-        $payments = $this->firebase->getData('payments') ?? [];
+        $payments = $this->firebase->findByField('payments', 'booking_id', $bookingId);
         $paymentKey = null;
         foreach ($payments as $key => $payment) {
             if ($payment['booking_id'] == $bookingId) {
@@ -1695,14 +1695,8 @@ private function formatPhone($phone)
         }
 
         // --- Update booking status to 'pending_payment' ---
-        $bookings = $this->firebase->getData('bookings') ?? [];
-        $bookingKey = null;
-        foreach ($bookings as $key => $booking) {
-            if ($key == $bookingId) {
-                $bookingKey = $key;
-                break;
-            }
-        }
+        $bookingKey = $this->firebase->getData('bookings/' . $bookingId) !== null
+            ? $bookingId : null;
 
         if ($bookingKey) {
             $this->firebase->updateData('bookings/' . $bookingKey, [
@@ -1782,12 +1776,8 @@ public function sendEmail(Request $request)
         ]);
     }
     
-    // Get specific booking directly by ID (few KB), with cached fallback
+    // Read the exact booking; a missing key must not trigger a history download.
     $bookingData = $this->firebase->getData("bookings/{$bookingId}");
-    if (!$bookingData) {
-        $allBookings = $this->firebase->getCachedData("bookings", 60) ?? [];
-        $bookingData = $allBookings[$bookingId] ?? null;
-    }
 
     if (!$bookingData) {
         return response()->json([
@@ -1905,8 +1895,8 @@ public function index()
     $firebaseAccounts = $this->firebase->getCachedData('customers', 300) ?? [];
     $accounts = is_array($firebaseAccounts) ? $firebaseAccounts : [];
 
-    // 2️⃣ Fetch bookings from Firebase (Cached 30 seconds to prevent hammering on refresh/search)
-    $bookingsSnapshot = $this->firebase->getCachedData('bookings', 30);
+    // Fetch open jobs using indexed status ranges; retain overdue pending jobs.
+    $bookingsSnapshot = $this->firebase->getOpenBookings();
     $bookings = [];
     $today = \Carbon\Carbon::today();
 
@@ -2584,17 +2574,10 @@ public function getBookingDetailsJson(Request $request, $booking = null)
     try {
         $bookingData = $this->firebase->getData("bookings/{$id}");
         if (!$bookingData) {
-            $allBookings = $this->firebase->getCachedData('bookings', 60) ?? [];
-            if (isset($allBookings[$id])) {
-                $bookingData = $allBookings[$id];
-            } else {
-                foreach ($allBookings as $k => $b) {
-                    if (($b['id'] ?? '') === $id || ($b['ref_no'] ?? '') === $id || (string)$k === (string)$id) {
-                        $bookingData = $b;
-                        $id = $k;
-                        break;
-                    }
-                }
+            $match = $this->firebase->findBookingByLegacyId((string) $id);
+            if ($match) {
+                $id = $match['key'];
+                $bookingData = $match['data'];
             }
         }
 
@@ -2818,19 +2801,11 @@ public function changeDriver(Request $request)
         $bookingRef = $this->database->getReference("bookings/{$bookingId}");
         $existingBooking = $bookingRef->getValue();
         if (!$existingBooking) {
-            $allBookings = $this->firebase->getCachedData('bookings', 60) ?? [];
-            if (is_array($allBookings)) {
-                foreach ($allBookings as $k => $b) {
-                    if (!is_array($b)) continue;
-                    if ((string)$k === $bookingId 
-                        || (string)($b['ref_no'] ?? '') === $bookingId 
-                        || (string)($b['id'] ?? '') === $bookingId) {
-                        $bookingId = (string)$k;
-                        $bookingRef = $this->database->getReference("bookings/{$bookingId}");
-                        $existingBooking = $b;
-                        break;
-                    }
-                }
+            $match = $this->firebase->findBookingByLegacyId($bookingId);
+            if ($match) {
+                $bookingId = $match['key'];
+                $existingBooking = $match['data'];
+                $bookingRef = $this->database->getReference("bookings/{$bookingId}");
             }
         }
 
@@ -3285,6 +3260,15 @@ foreach ($driversData as $id => $driver) {
     //     return view('booking_form', compact('drivers', 'vehicles'));
     // }
     
+    private function bookingLocations(): array
+    {
+        $locations = [];
+        foreach (['airports', 'stations', 'ports'] as $node) {
+            $locations[$node] = $this->firebase->getData($node) ?? [];
+        }
+        return $locations;
+    }
+
     public function create()
 {
     
@@ -3327,7 +3311,8 @@ foreach ($driversData as $id => $driver) {
         }
     }
     
-    return view('booking_form', compact('drivers', 'vehicles', 'accounts'));
+    return view('booking_form', compact('drivers', 'vehicles', 'accounts'))
+        ->with('bookingLocations', $this->bookingLocations());
 }
 //     public function create()
 // {
@@ -4306,7 +4291,7 @@ public function createRecurring(Request $request, $bookingId)
     try {
         $categories = ['airports', 'stations', 'ports'];
         foreach ($categories as $cat) {
-            $data = $this->database->getReference($cat)->getValue() ?? [];
+            $data = $this->firebase->getData($cat) ?? [];
             foreach ($data as $item) {
                 $pc = strtoupper(str_replace(' ', '', $item['post_code'] ?? ''));
                 $pickupCharge = (float)($item['pickup_charge'] ?? 0);
@@ -5425,7 +5410,7 @@ public function createStripePayment(Request $request, $bookingId)
 // private function getSurchargePercent(string $pickup, string $dropoff, int $bookingTimestamp = null): float
 // {
 //     try {
-//         $surData = $this->database->getReference('surcharges')->getValue() ?? [];
+//         $surData = $this->firebase->getData('surcharges') ?? [];
 
 //         $pickup = strtoupper(trim($pickup));
 //         $dropoff = strtoupper(trim($dropoff));
@@ -5490,9 +5475,7 @@ private function getSurchargePercent(string $pickup, string $dropoff, ?int $book
 {
     try {
 
-        $surData = $this->database
-            ->getReference('surcharges')
-            ->getValue() ?? [];
+        $surData = $this->firebase->getData('surcharges') ?? [];
 
         $pickup  = strtoupper(trim($pickup));
         $dropoff = strtoupper(trim($dropoff));
@@ -7124,8 +7107,8 @@ private function geocodeAddress($address)
 
 public function search(Request $request)
 {
-    // 1) Fetch bookings and drivers from Firebase (Cached to eliminate repetitive 28MB downloads on debounced search keystrokes)
-    $firebaseBookings = $this->firebase->getCachedData('bookings', 30) ?? [];
+    // Share open-job search data briefly; never download terminal history for live dispatch search.
+    $firebaseBookings = $this->firebase->getOpenBookingsForSearch();
     $firebaseDrivers = $this->firebase->getCachedData('drivers', 60) ?? [];
     $firebaseVehicles = $this->firebase->getCachedData('vehicles', 300) ?? [];
 
@@ -8231,7 +8214,8 @@ public function sendEmaildashboard(Request $request)
             }
         }
 
-        return view('booking_form', compact('booking','drivers','vehicles','accounts'));
+        return view('booking_form', compact('booking','drivers','vehicles','accounts'))
+            ->with('bookingLocations', $this->bookingLocations());
     }
 
 

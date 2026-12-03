@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Cache;
 
 class FirebaseService
 {
+    use FirebaseReadOptimization;
     protected $firebase;
 
     protected $database;
@@ -78,6 +79,7 @@ class FirebaseService
     public function pushData($path, $data)
     {
         $res = $this->database->getReference($path)->push($data);
+        $this->forgetReferenceData((string) $path);
         $this->forgetCachedData($path);
         return $res;
     }
@@ -91,6 +93,12 @@ class FirebaseService
     // ✅ High-efficiency fetch: Automatically caches heavy root collections to prevent massive bandwidth bills
     public function getData($path, bool $bypassCache = false)
     {
+        $referenceRoots = ['drivers', 'vehicles', 'customers', 'staff', 'system_settings',
+            'airports', 'stations', 'ports', 'surcharges', 'quick_links', 'sms_templates', 'system_settings/autocomplete_key'];
+        if (!$bypassCache && in_array(trim((string) $path, '/'), $referenceRoots, true)) {
+            return $this->readReferenceData($path);
+        }
+
         $cleanPath = trim((string)$path, '/');
 
         if (!$bypassCache) {
@@ -147,6 +155,7 @@ class FirebaseService
     public function updateData($path, $data)
     {
         $res = $this->database->getReference($path)->update($data);
+        $this->forgetReferenceData((string) $path);
         $this->forgetCachedData($path);
         return $res;
     }
@@ -155,6 +164,7 @@ class FirebaseService
     public function deleteData($path)
     {
         $res = $this->database->getReference($path)->remove();
+        $this->forgetReferenceData((string) $path);
         $this->forgetCachedData($path);
         return $res;
     }

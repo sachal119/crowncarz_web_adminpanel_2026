@@ -3426,7 +3426,7 @@ function initFirebase() {
 
     // 1️⃣ Live Drivers Listener (Live Dispatch cache)
     const driverRef = db.ref("drivers");
-    driverRef.on("value", (snapshot) => {
+    const handleDrivers = (snapshot) => {
         const drivers = snapshot.val();
         if (drivers && typeof drivers === 'object') {
             for (const [id, d] of Object.entries(drivers)) {
@@ -3447,7 +3447,25 @@ function initFirebase() {
                 renderDashLiveDrivers();
             }
         }
+    };
+    let driversAttached = false;
+    function syncDriverVisibility() {
+        if (document.hidden && driversAttached) {
+            driverRef.off('value', handleDrivers);
+            driversAttached = false;
+        } else if (!document.hidden && !driversAttached) {
+            driverRef.on('value', handleDrivers);
+            driversAttached = true;
+        }
+    }
+    syncDriverVisibility();
+    document.addEventListener('visibilitychange', syncDriverVisibility);
+    window.addEventListener('pagehide', () => {
+        driverRef.off('value', handleDrivers);
+        driversAttached = false;
     });
+    window.addEventListener('pageshow', syncDriverVisibility);
+
 
     // 2️⃣ Live Bookings Listener (Real-Time Background Sync)
     const bookingsRef = db.ref("bookings");

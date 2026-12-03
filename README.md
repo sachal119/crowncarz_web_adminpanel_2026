@@ -59,3 +59,58 @@ If you discover a security vulnerability within Laravel, please send an e-mail t
 ## License
 
 The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+
+## Firebase bandwidth changes (December 2026)
+
+The admin panel and admin API now query open booking status ranges for dispatch,
+retaining overdue/custom-status jobs without downloading completed history. Live
+search shares the open-job result for five seconds; service booking writes invalidate
+that search cache. Individual booking, payment and location reads remain uncached.
+
+Create/edit booking reference lists, surcharge/parking lookups, driver/vehicle/account
+lists and the address-search key use a 60-second server cache across the applications.
+The booking form receives its location lists with the HTML instead of downloading them
+again from Firebase in the browser. Writes through FirebaseService invalidate reference
+caches; direct SDK writes or writes from another application can take up to 60 seconds
+to appear in these reference lists. Dispatch still verifies the driver/booking leaf.
+
+The web panel's exact phone/email history lookup and legacy booking ID/reference
+fallback use indexed queries. Chat starts with 100 messages, provides a Load older
+messages button, and detaches the previous chat listener when switching drivers.
+Dashboard driver subscriptions pause in hidden tabs. Moving GPS updates enforce a
+five-second minimum even when displacement exceeds 25 metres.
+
+### Deployment order
+
+1. Merge the following indexes into the **currently deployed** RTDB rules, preserving
+   existing permissions and other indexes: `bookings/status`, `bookings/phone_no`,
+   `bookings/email`, `bookings/id`, `bookings/ref_no`, and `payments/booking_id`.
+   Use `.indexOn` at the corresponding collection. The three local rules files have
+   different permission policies: do not overwrite production rules with one of them
+   solely to install indexes. Index-only edits are included in the local rules files.
+2. Deploy changed source files, including the new `FirebaseReadOptimization` trait,
+   to each corresponding application. Use a persistent Laravel cache store (file,
+   database or Redis), not `array`/`null`; multiple application servers should share
+   the cache where possible. Clear compiled views using `php artisan view:clear`.
+3. Check create/edit booking, fare and parking fees, previous-booking lookup, dispatch,
+   live search, payment callbacks, chat switching/older messages and tab hide/restore.
+   Do not use live paid bookings or messages for automated checks.
+4. Compare seven comparable days of RTDB downloads against the pre-deployment baseline,
+   alongside bookings, active drivers and staff tab-hours. Capture a representative
+   profile with `firebase database:profile --project crown-carz --duration 300`.
+   The profiler attributes operations/payloads; it does not measure all billed overhead.
+   Use the billing/download dashboards for actual savings.
+
+These changes do not migrate or delete data. Historical reports, the admin API's legacy
+fuzzy phone lookup and some full driver-profile subscriptions remain. Removing those
+requires normalized lookup indexes or a compact driver-summary model, and verifying
+MySQL history completeness before switching historical reads. No percentage saving is
+claimed until production measurements are available.
+
+### Focused validation
+
+Run the new `FirebaseReadOptimizationTest` in each application. The admin panel also
+has `BookingBandwidthTest` and `node --test tests/js/chat-bandwidth.test.cjs` for booking
+form rendering, exact lookup, chat listener cleanup and dashboard listener lifecycle.
+The website needs its own Composer dependencies installed before its PHPUnit test can
+run. Existing PHP 8.5 dependency deprecations are separate from these changes.
