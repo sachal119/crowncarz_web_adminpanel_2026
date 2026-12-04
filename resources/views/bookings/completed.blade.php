@@ -12,8 +12,70 @@
         max-width: 330px;
         min-width: 0;
     }
+
+    /* ===== Custom Pagination Styling (Matches Dashboard) ===== */
+    .completed-pagination-container {
+        margin: 0 !important;
+    }
+    .completed-pagination-container nav {
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 12px !important;
+        margin: 0 !important;
+    }
+    .completed-pagination-container nav > div.d-none.flex-sm-fill {
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 12px !important;
+    }
+    .completed-pagination-container p.text-muted,
+    .completed-pagination-container p.small {
+        margin-bottom: 0 !important;
+        font-size: 12px !important;
+        color: #64748b !important;
+        white-space: nowrap !important;
+    }
+    [data-bs-theme="dark"] .completed-pagination-container p.text-muted,
+    [data-bs-theme="dark"] .completed-pagination-container p.small {
+        color: #94a3b8 !important;
+    }
+    .completed-pagination-container .pagination {
+        margin: 0 !important;
+        padding: 0 !important;
+        display: inline-flex !important;
+        align-items: center !important;
+    }
+    .completed-pagination-container .pagination .page-item {
+        margin: 0 2px;
+    }
+    .completed-pagination-container .pagination .page-link {
+        border: 1px solid #d1b96d;
+        color: #6b5e2e;
+        padding: 3px 9px;
+        border-radius: 6px;
+        background-color: #fff;
+        font-weight: 500;
+        font-size: 12px;
+        line-height: 1.4;
+        transition: all 0.15s ease;
+    }
+    .completed-pagination-container .pagination .page-item.active .page-link {
+        background-color: #ffe8a1;
+        border-color: #bfa75a;
+        color: #000;
+        font-weight: 700;
+    }
+    .completed-pagination-container .pagination .page-link:hover {
+        background-color: #ffe8a1;
+        color: #000;
+    }
+    .completed-pagination-container .pagination .page-item.disabled .page-link {
+        color: #9c8f5c;
+        background-color: transparent;
+        border-color: #e0d4a6;
+        opacity: 0.6;
+    }
 </style>
-<link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/jquery.dataTables.min.css">
 
 <div class="d-flex justify-content-between align-items-center mb-4">
   <h1 class="h3 fw-bold" style="color: #6B3E26;">Completed Jobs</h1>
@@ -22,6 +84,7 @@
 <div class="card shadow-sm border-0 mb-4">
   <div class="card-body bg-light rounded">
     <form action="{{ route('bookings.search') }}" method="GET" class="row g-3 align-items-end">
+      <input type="hidden" name="per_page" value="{{ request('per_page', 20) }}">
       <div class="col-md-12">
         <label class="form-label fw-semibold text-dark">Overall Search</label>
         <div class="input-group">
@@ -89,8 +152,38 @@
 <!-- Completed Bookings Table -->
 <div class="card shadow-sm border-0" style="background-color: #FFF5CC; border-left: 5px solid #D39F61;">
   <div class="card-body">
-    <h5 class="card-title mb-3 fw-semibold" style="color: #A86B32;">Completed Bookings<span class="ms-2">({{ count($completedBookings) }})</span></h5>
-    <div class="table-responsive">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-3">
+      <h5 class="card-title mb-0 fw-semibold" style="color: #A86B32;">
+        Completed Bookings<span class="ms-2">({{ method_exists($completedBookings, 'total') ? $completedBookings->total() : count($completedBookings) }})</span>
+      </h5>
+
+      <div class="d-flex align-items-center gap-3 flex-wrap">
+        <!-- 📄 Per Page Selector -->
+        <div class="d-flex align-items-center gap-1" id="completedPerPageSelectorWrapper">
+          <label for="completedPerPageSelect" class="text-muted fw-semibold mb-0 text-nowrap" style="font-size: 11px;">Per Page:</label>
+          <div class="d-inline-flex align-items-center">
+            <select id="completedPerPageSelect" class="form-select form-select-sm fw-semibold" style="font-size: 11px; width: 68px; padding: 2px 20px 2px 8px; height: 26px; border-radius: 6px; cursor: pointer;" onchange="changeCompletedPerPage(this.value)">
+              @foreach([10, 20, 50, 100, 200] as $size)
+                <option value="{{ $size }}" {{ ((int) request('per_page', 20) === $size) ? 'selected' : '' }}>{{ $size }}</option>
+              @endforeach
+            </select>
+            <span id="completedPerPageSpinner" class="spinner-border spinner-border-sm text-warning ms-1" style="display: none; width: 14px; height: 14px; border-width: 2px;" role="status"></span>
+          </div>
+        </div>
+
+        <div class="d-flex align-items-center completed-pagination-container" id="completedPaginationContainer">
+          @if(method_exists($completedBookings, 'hasPages') && $completedBookings->hasPages())
+            {{ $completedBookings->appends(request()->except('page'))->links('pagination::bootstrap-5') }}
+          @elseif(method_exists($completedBookings, 'total') && $completedBookings->total() > 0)
+            <p class="small text-muted mb-0">
+              Showing <span class="fw-semibold">{{ $completedBookings->firstItem() }}</span> to <span class="fw-semibold">{{ $completedBookings->lastItem() }}</span> of <span class="fw-semibold">{{ $completedBookings->total() }}</span> results
+            </p>
+          @endif
+        </div>
+      </div>
+    </div>
+
+    <div class="table-responsive" id="completedTableWrapper">
       <table class="table table-hover table-borderless align-middle">
         <thead style="background-color: #FAD788; color: #6B3E26;">
           <tr>
@@ -289,6 +382,22 @@
         </tbody>
       </table>
     </div>
+
+    @if(method_exists($completedBookings, 'hasPages') && $completedBookings->hasPages())
+    <div class="d-flex justify-content-end align-items-center flex-wrap gap-3 mt-3 pt-3 border-top" style="border-color: rgba(180, 140, 80, 0.25) !important;">
+      <div class="d-flex align-items-center gap-1">
+        <label for="completedPerPageSelectBottom" class="text-muted fw-semibold mb-0 text-nowrap" style="font-size: 11px;">Per Page:</label>
+        <select id="completedPerPageSelectBottom" class="form-select form-select-sm fw-semibold" style="font-size: 11px; width: 68px; padding: 2px 20px 2px 8px; height: 26px; border-radius: 6px; cursor: pointer;" onchange="changeCompletedPerPage(this.value)">
+          @foreach([10, 20, 50, 100, 200] as $size)
+            <option value="{{ $size }}" {{ ((int) request('per_page', 20) === $size) ? 'selected' : '' }}>{{ $size }}</option>
+          @endforeach
+        </select>
+      </div>
+      <div class="d-flex align-items-center completed-pagination-container" id="completedPaginationFooter">
+        {{ $completedBookings->appends(request()->except('page'))->links('pagination::bootstrap-5') }}
+      </div>
+    </div>
+    @endif
   </div>
 </div>
 
@@ -317,45 +426,30 @@
         </div>
     </div>
 </div>
-<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
-<script src="https://cdn.datatables.net/1.13.6/js/jquery.dataTables.min.js"></script>
 
-@if (count($completedBookings) > 0)
- <script>
-// $(document).ready(function() {
-//   const table = $('.table').DataTable({
-//     "order": [[4, "desc"]],
-//     "columnDefs": [
-//       { "orderable": true, "targets": 4 },
-//       { "orderable": false, "targets": "_all" }
-//     ],
-//     "dom": 't<"dt-pagination"p>', // hides search + entries, keeps pagination
-//   });
-
-//   table.on('order.dt', function () {
-//     $('.dt-header-icon').remove();
-//     const order = table.order();
-//     const colIndex = order[0][0];
-//     const dir = order[0][1];
-
-//   });
-
-//   table.order([4, 'desc']).draw();
-// });
-// </script>
 <script>
-$(document).ready(function() {
-  $('.table').DataTable({
-    ordering: false,      // ❌ Disable sorting completely
-    //searching: false,     // ❌ Disable search
-    //info: true,          // ❌ Hide "Showing X to Y of Z entries"
-    lengthChange: false,  // ❌ Hide "Show entries" dropdown
-    pageLength: 20,         // ✅ Show 20 bookings per page
-    dom: 't<"dt-pagination"p>' // ✅ Table + Pagination only
-  });
-});
+function changeCompletedPerPage(size) {
+    const url = new URL(window.location.href);
+    url.searchParams.set('per_page', size);
+    url.searchParams.set('page', '1');
+
+    const topSelect = document.getElementById('completedPerPageSelect');
+    const bottomSelect = document.getElementById('completedPerPageSelectBottom');
+    const spinner = document.getElementById('completedPerPageSpinner');
+    const tableWrapper = document.getElementById('completedTableWrapper');
+
+    if (topSelect) topSelect.disabled = true;
+    if (bottomSelect) bottomSelect.disabled = true;
+    if (spinner) spinner.style.display = 'inline-block';
+    if (tableWrapper) {
+        tableWrapper.style.transition = 'opacity 0.2s ease';
+        tableWrapper.style.opacity = '0.35';
+        tableWrapper.style.pointerEvents = 'none';
+    }
+
+    window.location.href = url.toString();
+}
 </script>
-@endif
 
 <!-- Send WhatsApp Modal -->
 <div class="modal fade" id="sendWhatsAppModal" tabindex="-1">

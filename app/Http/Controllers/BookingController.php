@@ -7754,9 +7754,34 @@ public function previousBookings()
 
 
         // ✅ Sort by pickup_time (latest first)
-        $completedBookings = $completedBookings->sortByDesc(function ($b) {
-            return isset($b['pickup_time']) ? \Carbon\Carbon::parse($b['pickup_time']) : now();
+        $completedBookingsCollection = $completedBookings->sortByDesc(function ($b) {
+            return isset($b['pickup_time']) ? \Carbon\Carbon::parse($b['pickup_time'])->timestamp : 0;
         })->values();
+
+        // 📄 Server-side pagination matching Dashboard
+        $perPage = (int) request()->get('per_page', 20);
+        if ($perPage <= 0 || $perPage > 500) {
+            $perPage = 20;
+        }
+        $totalCompleted = $completedBookingsCollection->count();
+        $lastPage = max(1, (int) ceil($totalCompleted / $perPage));
+        $currentPage = (int) request()->get('page', 1);
+        if ($currentPage <= 0) {
+            $currentPage = 1;
+        } elseif ($currentPage > $lastPage) {
+            $currentPage = $lastPage;
+        }
+
+        $completedBookings = new LengthAwarePaginator(
+            $completedBookingsCollection->slice(($currentPage - 1) * $perPage, $perPage)->values(),
+            $totalCompleted,
+            $perPage,
+            $currentPage,
+            [
+                'path' => request()->url(),
+                'query' => request()->query(),
+            ]
+        );
 
         // ✅ Re-use driver and account lists for filters
         $drivers = $driversRef;
@@ -7916,13 +7941,38 @@ public function searchBookings(Request $request)
     });
 
     // 🔽 Sort latest first
-    $completedBookings = $filtered
+    $completedBookingsCollection = $filtered
         ->sortByDesc(function ($b) {
             return isset($b['pickup_time'])
                 ? Carbon::parse($b['pickup_time'])->timestamp
                 : 0;
         })
         ->values();
+
+    // 📄 Server-side pagination matching Dashboard
+    $perPage = (int) $request->get('per_page', 20);
+    if ($perPage <= 0 || $perPage > 500) {
+        $perPage = 20;
+    }
+    $totalCompleted = $completedBookingsCollection->count();
+    $lastPage = max(1, (int) ceil($totalCompleted / $perPage));
+    $currentPage = (int) $request->get('page', 1);
+    if ($currentPage <= 0) {
+        $currentPage = 1;
+    } elseif ($currentPage > $lastPage) {
+        $currentPage = $lastPage;
+    }
+
+    $completedBookings = new LengthAwarePaginator(
+        $completedBookingsCollection->slice(($currentPage - 1) * $perPage, $perPage)->values(),
+        $totalCompleted,
+        $perPage,
+        $currentPage,
+        [
+            'path' => $request->url(),
+            'query' => $request->query(),
+        ]
+    );
 
     return view('bookings.completed', [
         'completedBookings' => $completedBookings,
