@@ -2,8 +2,16 @@
 @section('content')
 <style>
     .table-responsive {
-    overflow: visible !important;
-}
+        overflow: visible !important;
+    }
+    .completed-route-col {
+        min-width: 240px;
+        max-width: 350px;
+    }
+    .completed-route-addresses {
+        max-width: 330px;
+        min-width: 0;
+    }
 </style>
 <link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/jquery.dataTables.min.css">
 
@@ -88,8 +96,7 @@
           <tr>
             <th scope="col">Ref#</th>
             <th scope="col">Passenger/Phone No</th>
-            <th scope="col">Pickup</th>
-            <th scope="col">Dropoff</th>
+            <th scope="col" class="completed-route-col">Pickup &amp; Dropoff</th>
             <th scope="col">Date/Time</th>
             <th scope="col">Driver Name</th>
             <th scope="col">Price</th>
@@ -100,18 +107,66 @@
        
         <tbody>
           @forelse ($completedBookings as $booking)
+          @php
+            $pickupAddress = $booking['pickup_address'] ?? '-';
+            $dropoffAddress = $booking['dropoff_address'] ?? '-';
+
+            $rawVias = $booking['vias'] ?? ($booking['via_addresses'] ?? ($booking['via_address'] ?? ($booking['via'] ?? [])));
+            $viasList = [];
+            if (is_array($rawVias)) {
+                foreach ($rawVias as $v) {
+                    $vStr = is_array($v)
+                        ? trim((string) ($v['address'] ?? ($v['label'] ?? '')))
+                        : trim((string) $v);
+                    if ($vStr !== '' && $vStr !== '-' && strtolower($vStr) !== 'undefined') {
+                        $viasList[] = $vStr;
+                    }
+                }
+            } elseif (is_string($rawVias)) {
+                $trimmedVia = trim($rawVias);
+                if ($trimmedVia !== '' && $trimmedVia !== '-' && strtolower($trimmedVia) !== 'undefined') {
+                    $parts = str_contains($trimmedVia, '→') ? explode('→', $trimmedVia) : [$trimmedVia];
+                    foreach ($parts as $p) {
+                        $p = trim($p);
+                        if ($p !== '' && $p !== '-') {
+                            $viasList[] = $p;
+                        }
+                    }
+                }
+            }
+            $viasDisplay = implode(' → ', $viasList);
+
+            $parsedPickupCarbon = null;
+            if (!empty($booking['pickup_time'])) {
+                try {
+                    $parsedPickupCarbon = \Carbon\Carbon::parse($booking['pickup_time']);
+                } catch (\Throwable $e) {
+                    $parsedPickupCarbon = null;
+                }
+            }
+          @endphp
           <tr id="completed-row-{{ $booking['id'] ?? '' }}" style="border-bottom: 1px solid #F5DEB3;">
-            <td class="text-dark fw-semibold">{{ $booking['ref_no'] ?? $booking['id'] ?? '-' }}</td>
+            <td class="text-dark fw-semibold text-nowrap">{{ $booking['ref_no'] ?? $booking['id'] ?? '-' }}</td>
             <td>{{ $booking['passenger_name'] ?? '-' }}<br><small>{{ $booking['phone_no'] ?? '' }}</small></td>
-            <td>
-              {{ Str::limit($booking['pickup_address'] ?? '-', 35) }}
-              <br><small class="text-muted">Pickup Location</small>
+            <td class="completed-route-col">
+              <div class="d-flex flex-column gap-1 completed-route-addresses">
+                <div class="d-flex align-items-center text-truncate" title="Pickup: {{ $pickupAddress }}">
+                  <i class="bi bi-geo-alt-fill text-success me-1 flex-shrink-0" style="font-size: 11px;"></i>
+                  <span class="text-truncate text-dark fw-medium" style="font-size: 12px; line-height: 1.3;">{{ $pickupAddress }}</span>
+                </div>
+                @if(!empty($viasList))
+                <div class="d-flex align-items-center text-truncate ps-1" title="Via: {{ $viasDisplay }}">
+                  <i class="bi bi-arrow-return-right text-warning me-1 flex-shrink-0" style="font-size: 10.5px;"></i>
+                  <span class="text-truncate text-secondary fw-semibold" style="font-size: 11.5px; line-height: 1.25;">Via: {{ $viasDisplay }}</span>
+                </div>
+                @endif
+                <div class="d-flex align-items-center text-truncate" title="Dropoff: {{ $dropoffAddress }}">
+                  <i class="bi bi-geo-alt-fill text-danger me-1 flex-shrink-0" style="font-size: 11px;"></i>
+                  <span class="text-truncate text-muted" style="font-size: 12px; line-height: 1.3;">{{ $dropoffAddress }}</span>
+                </div>
+              </div>
             </td>
-            <td>
-              {{ Str::limit($booking['dropoff_address'] ?? '-', 35) }}
-              <br><small class="text-muted">Dropoff Location</small>
-            </td>
-            <td>{{ !empty($booking['pickup_time']) ? \Carbon\Carbon::parse($booking['pickup_time'])->format('d M Y, h:i A') : '-' }}</td>
+            <td>{{ $parsedPickupCarbon ? $parsedPickupCarbon->format('d M Y, h:i A') : '-' }}</td>
             <td class="driver-name-cell">{{ !empty($booking['driver_name']) ? $booking['driver_name'] : 'Not Assigned' }}</td>
             <td>{{ !empty($booking['price']) ? $booking['price'] : '-' }}</td>
             @php
@@ -170,6 +225,7 @@
                     <a class="dropdown-item d-flex align-items-center text-success send-confirmation-email-btn"
                        href="#"
                        data-booking-id="{{ $booking['id'] ?? '' }}"
+                       data-booking-ref="{{ $booking['ref_no'] ?? ($booking['id'] ?? '') }}"
                        data-passenger-email="{{ $booking['email'] ?? '' }}"
                        data-passenger-name="{{ $booking['passenger_name'] ?? '' }}">
                         <i class="bi bi-envelope me-2"></i> Send Confirmation Email
@@ -183,9 +239,9 @@
                        data-raw-id="{{ $booking['id'] ?? '' }}"
                        data-phone="{{ $booking['phone_no'] ?? '' }}"
                        data-name="{{ $booking['passenger_name'] ?? '' }}"
-                       data-date="{{ isset($booking['pickup_time']) ? \Carbon\Carbon::parse($booking['pickup_time'])->format('d/M/Y') : '' }}"
-                       data-time="{{ isset($booking['pickup_time']) ? \Carbon\Carbon::parse($booking['pickup_time'])->format('H:i') : '' }}"
-                       data-vehicle="{{ $booking['vehicle_make'] ?? '' }}"
+                       data-date="{{ $parsedPickupCarbon ? $parsedPickupCarbon->format('d/M/Y') : ($booking['pickup_date'] ?? '') }}"
+                       data-time="{{ $parsedPickupCarbon ? $parsedPickupCarbon->format('H:i') : '' }}"
+                       data-vehicle="{{ $booking['vehicle_make'] ?? ($booking['vehicle_type'] ?? '') }}"
                        data-price="{{ $booking['price'] ?? '' }}"
                        data-fare="{{ $booking['fare'] ?? ($booking['base_price'] ?? ($booking['price'] ?? '')) }}"
                        data-parking="{{ $booking['parking'] ?? ($booking['car_park'] ?? '0.00') }}"
@@ -193,8 +249,8 @@
                        data-pickup="{{ $booking['pickup_address'] ?? '' }}"
                        data-dropoff="{{ $booking['dropoff_address'] ?? '' }}"
                        data-flight_no="{{ $booking['flight_no'] ?? '' }}"
-                       data-via="{{ !empty($booking['vias']) ? (is_array($booking['vias']) ? implode(' → ', $booking['vias']) : $booking['vias']) : '-' }}"
-                       data-vias-json="{{ json_encode(is_array($booking['vias'] ?? null) ? array_values(array_filter($booking['vias'])) : (!empty($booking['vias']) ? [trim($booking['vias'])] : [])) }}">
+                       data-via="{{ $viasDisplay !== '' ? $viasDisplay : '-' }}"
+                       data-vias-json="{{ json_encode($viasList) }}">
                         <i class="bi bi-whatsapp me-2"></i> Send WhatsApp Confirmation
                     </a>
                   </li>
@@ -305,26 +361,28 @@ $(document).ready(function() {
 <div class="modal fade" id="sendWhatsAppModal" tabindex="-1">
     <div class="modal-dialog">
         <div class="modal-content border-0 shadow">
-            <div class="modal-header bg-success text-white">
-                <h6 class="modal-title"><i class="bi bi-whatsapp me-2"></i> Send Confirmation WhatsApp</h6>
+            <div class="modal-header text-white" style="background: linear-gradient(135deg, #075E54 0%, #128C7E 100%);">
+                <h6 class="modal-title mb-0 fw-bold"><i class="bi bi-whatsapp me-2"></i> Send WhatsApp Confirmation</h6>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
             </div>
-            <div class="modal-body">
+            <div class="modal-body p-4">
                 <input type="hidden" id="waBookingId">
+                <input type="hidden" id="waRawBookingId">
                 <div class="mb-3">
-                    <label class="form-label fw-bold">Phone Number (International format e.g. 447...)</label>
-                    <input type="text" id="waRecipientPhone" class="form-control" placeholder="447123456789">
+                    <label class="form-label fw-semibold">Recipient WhatsApp Phone Number</label>
+                    <input type="text" id="waRecipientPhone" class="form-control rounded-3" placeholder="+447123456789">
+                    <div class="form-text text-muted">Auto-formatted for WhatsApp (e.g. 07... or 447...)</div>
                 </div>
                 <div class="mb-3">
-                    <label class="form-label fw-bold">WhatsApp Message</label>
-                    <textarea id="waMessageText" class="form-control font-monospace" rows="7" style="font-size: 13px;"></textarea>
+                    <label class="form-label fw-semibold">Confirmation Message</label>
+                    <textarea id="waMessageText" class="form-control rounded-3 font-monospace" rows="8" style="font-size: 13px;"></textarea>
                 </div>
-                <div class="d-flex gap-2">
-                    <button class="btn btn-success flex-grow-1" id="btnSendWhatsAppNow">
-                        <i class="bi bi-send me-1"></i> Send Text
+                <div class="d-flex gap-2 flex-wrap">
+                    <button type="button" class="btn btn-success flex-grow-1 fw-semibold py-2 rounded-3" id="btnSendWhatsAppNow" style="background-color: #128C7E; border-color: #128C7E;">
+                        <i class="bi bi-send-fill me-1"></i> Send Confirmation
                     </button>
-                    <button class="btn btn-outline-success" id="btnSendWhatsAppReceiptModal" title="Generate and send official PDF receipt">
-                        <i class="bi bi-file-earmark-pdf me-1"></i> Send PDF Receipt
+                    <button type="button" class="btn btn-outline-success fw-semibold py-2 rounded-3" id="btnSendWhatsAppReceiptModal" title="Generate and send official PDF receipt">
+                        <i class="bi bi-file-earmark-pdf-fill me-1"></i> Send PDF Receipt
                     </button>
                 </div>
             </div>
@@ -334,24 +392,134 @@ $(document).ready(function() {
 
 <script>
 /* ----------------------
-       EMAIL BUTTON CLICK
+       EMAIL BUTTON CLICK (Event Delegation for DataTables Pagination)
     ---------------------- */
-    document.querySelectorAll(".send-confirmation-email-btn").forEach(btn => {
-        btn.addEventListener("click", function (e) {
+    document.addEventListener("click", function (e) {
+        const emailBtn = e.target.closest(".send-confirmation-email-btn");
+        if (emailBtn) {
             e.preventDefault();
-            let bookingId = this.getAttribute("data-booking-id");
-            let row = this.closest("tr");
-            let passengerName = row.querySelector("td:nth-child(2)").innerText.trim();
-            let emailAddressValue = this.getAttribute("data-passenger-email") || '';
+            const bookingId = emailBtn.getAttribute("data-booking-id") || "";
+            const bookingRef = emailBtn.getAttribute("data-booking-ref") || bookingId;
+            const row = emailBtn.closest("tr");
+            const passengerName = emailBtn.getAttribute("data-passenger-name") || (row ? row.querySelector("td:nth-child(2)").innerText.split('\n')[0].trim() : "Customer");
+            const emailAddressValue = emailBtn.getAttribute("data-passenger-email") || "";
             document.getElementById("emailBookingId").value = bookingId;
             document.getElementById("emailAddress").value = emailAddressValue;
-            document.getElementById("emailMessage").value = "Hello " + passengerName + ", your booking has been confirmed. Ref# " + bookingId;
-            let modal = new bootstrap.Modal(document.getElementById("sendEmailModal"));
-            modal.show();
-        });
+            document.getElementById("emailMessage").value = "Hello " + passengerName + ", your booking has been confirmed. Ref# " + bookingRef;
+            const modalEl = document.getElementById("sendEmailModal");
+            if (modalEl) {
+                bootstrap.Modal.getOrCreateInstance(modalEl).show();
+            }
+            return;
+        }
+
+        const waBtn = e.target.closest(".send-confirmation-whatsapp-btn");
+        if (waBtn) {
+            e.preventDefault();
+            const refNo   = waBtn.getAttribute("data-booking-id") || "";
+            const rawId   = waBtn.getAttribute("data-raw-id") || refNo;
+            const phone   = waBtn.getAttribute("data-phone") || "";
+            const name    = waBtn.getAttribute("data-name") || "Customer";
+            let rawDate   = waBtn.getAttribute("data-date") || "";
+            let rawTime   = (waBtn.getAttribute("data-time") || "").trim();
+            const vehicle = waBtn.getAttribute("data-vehicle") || "";
+            const fare    = waBtn.getAttribute("data-fare") || waBtn.getAttribute("data-price") || "0";
+            const parking = waBtn.getAttribute("data-parking") || "0.00";
+            const rawPayment = (waBtn.getAttribute("data-payment") || "").toLowerCase().trim();
+            const pickup  = waBtn.getAttribute("data-pickup") || "";
+            const dropoff = waBtn.getAttribute("data-dropoff") || "";
+            const flight  = waBtn.getAttribute("data-flight_no") || "";
+            const viaJson = waBtn.getAttribute("data-vias-json");
+            const viaStr  = waBtn.getAttribute("data-via") || "";
+
+            let formattedDate = rawDate;
+            if (rawDate && !/^\d{2}\/[A-Za-z]{3}\/\d{4}$/.test(rawDate.trim())) {
+                const d = new Date(rawDate.includes('T') || rawDate.includes('-') ? rawDate : rawDate.replace(/(\d{2})\/(\d{2})\/(\d{4})/, '$3-$2-$1'));
+                if (!isNaN(d.getTime())) {
+                    const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+                    const day = String(d.getDate()).padStart(2, '0');
+                    const month = months[d.getMonth()];
+                    const year = d.getFullYear();
+                    formattedDate = `${day}/${month}/${year}`;
+                }
+            }
+
+            const formattedTime = formatTime24Hour(rawTime);
+
+            let paymentDisplay = 'Pay in Car';
+            if (rawPayment === 'cash' || rawPayment.includes('pay in car')) {
+                paymentDisplay = 'Pay in Car';
+            } else if (rawPayment === 'card' || rawPayment.includes('payment received')) {
+                paymentDisplay = 'Payment Received';
+            } else if (rawPayment === 'account') {
+                paymentDisplay = 'Account';
+            } else if (waBtn.getAttribute("data-payment")) {
+                paymentDisplay = waBtn.getAttribute("data-payment");
+            }
+
+            let viasArr = [];
+            if (viaJson) {
+                try {
+                    const parsed = JSON.parse(viaJson);
+                    if (Array.isArray(parsed)) viasArr = parsed;
+                } catch(err) {}
+            }
+            if (!viasArr.length && viaStr && viaStr !== '-' && viaStr !== 'undefined') {
+                viasArr = viaStr.includes('→')
+                    ? viaStr.split('→').map(s => s.trim()).filter(Boolean)
+                    : [viaStr.trim()];
+            }
+
+            let viaLines = '';
+            if (viasArr.length === 1) {
+                const vText = typeof viasArr[0] === 'object' && viasArr[0].address ? viasArr[0].address : viasArr[0];
+                viaLines = `Via 1: ${vText}\n`;
+            } else if (viasArr.length > 1) {
+                viaLines = viasArr.map((v, i) => `Via ${i + 1}: ${typeof v === 'object' && v.address ? v.address : v}`).join('\n') + '\n';
+            }
+
+            let message = `Dear ${name},\n\n`;
+            message += `Please find booking confirmation for job reference: ${refNo}\n\n`;
+            message += `Job Date: ${formattedDate}\n`;
+            message += `Job Time: ${formattedTime}\n`;
+            message += `Phone No: ${phone}\n`;
+            message += `Pick up: ${pickup}\n`;
+            if (viaLines) {
+                message += viaLines;
+            }
+            message += `Drop off: ${dropoff}\n`;
+            message += `Flight No: ${flight}\n`;
+            message += `Vehicle Type: ${vehicle}\n`;
+            message += `Base Fare: ${fare}\n`;
+            message += `Parking: ${parking}\n`;
+            message += `Payment Type: ${paymentDisplay}\n\n`;
+            message += `Please let us know in case of any changes in your schedule.\n`;
+            message += `To download our app, Leave a review or visit the website, please tap the link below:\n\n`;
+            message += `https://linktr.ee/crowncarz\n\n`;
+            message += `Kind Regards,\nCrown Carz Ltd.\nTel: +44(0)1189 47 47 47\nEmail: info@crowncarz.com\nWebsite: www.crowncarz.com`;
+
+            document.getElementById("waBookingId").value = refNo;
+            document.getElementById("waRawBookingId").value = rawId;
+            document.getElementById("waRecipientPhone").value = phone;
+            document.getElementById("waMessageText").value = message;
+
+            const modalEl = document.getElementById("sendWhatsAppModal");
+            if (modalEl) {
+                bootstrap.Modal.getOrCreateInstance(modalEl).show();
+            }
+            return;
+        }
+
+        const receiptWaBtn = e.target.closest(".send-receipt-whatsapp-btn");
+        if (receiptWaBtn) {
+            e.preventDefault();
+            const rawId = receiptWaBtn.getAttribute("data-booking-id");
+            const phone = receiptWaBtn.getAttribute("data-phone") || "";
+            promptAndSendReceiptViaWhatsApp(rawId, phone);
+        }
     });
- 
- document.getElementById("sendEmailNowBtn").addEventListener("click", function () {
+
+    document.getElementById("sendEmailNowBtn")?.addEventListener("click", function () {
         let bookingId = document.getElementById("emailBookingId").value;
         let email = document.getElementById("emailAddress").value;
         let message = document.getElementById("emailMessage").value;
@@ -360,6 +528,7 @@ $(document).ready(function() {
             method: "POST",
             headers: {
                 "Content-Type": "application/json",
+                "Accept": "application/json",
                 "X-CSRF-TOKEN": document.querySelector('meta[name="csrf-token"]').content
             },
             body: JSON.stringify({ booking_id: bookingId, email: email, message: message })
@@ -368,9 +537,10 @@ $(document).ready(function() {
         .then(data => {
             if (data.status === "success") {
                 alert("Email sent successfully!");
-                bootstrap.Modal.getInstance(document.getElementById("sendEmailModal")).hide();
+                const modal = bootstrap.Modal.getInstance(document.getElementById("sendEmailModal"));
+                if (modal) modal.hide();
             } else {
-                alert("Email failed to send.");
+                alert(data.message || "Email failed to send.");
             }
         })
         .catch(err => {
@@ -424,102 +594,10 @@ $(document).ready(function() {
     }
 
 /* ----------------------
-       WHATSAPP HANDLERS
+       WHATSAPP SEND HANDLERS
     ---------------------- */
-    document.querySelectorAll(".send-confirmation-whatsapp-btn").forEach(btn => {
-        btn.addEventListener("click", function (e) {
-            e.preventDefault();
-            const refNo   = this.getAttribute("data-booking-id") || "";
-            const rawId   = this.getAttribute("data-raw-id") || "";
-            const phone   = this.getAttribute("data-phone") || "";
-            const name    = this.getAttribute("data-name") || "Customer";
-            let rawDate   = this.getAttribute("data-date") || "";
-            let rawTime   = (this.getAttribute("data-time") || "").trim();
-            const vehicle = this.getAttribute("data-vehicle") || "";
-            const fare    = this.getAttribute("data-fare") || this.getAttribute("data-price") || "0";
-            const parking = this.getAttribute("data-parking") || "0.00";
-            const rawPayment = (this.getAttribute("data-payment") || "").toLowerCase().trim();
-            const pickup  = this.getAttribute("data-pickup") || "";
-            const dropoff = this.getAttribute("data-dropoff") || "";
-            const flight  = this.getAttribute("data-flight_no") || "";
-            const viaJson = this.getAttribute("data-vias-json");
-            const viaStr  = this.getAttribute("data-via") || "";
-
-            let formattedDate = rawDate;
-            if (rawDate && !/^\d{2}\/[A-Za-z]{3}\/\d{4}$/.test(rawDate.trim())) {
-                const d = new Date(rawDate.includes('T') || rawDate.includes('-') ? rawDate : rawDate.replace(/(\d{2})\/(\d{2})\/(\d{4})/, '$3-$2-$1'));
-                if (!isNaN(d.getTime())) {
-                    const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-                    const day = String(d.getDate()).padStart(2, '0');
-                    const month = months[d.getMonth()];
-                    const year = d.getFullYear();
-                    formattedDate = `${day}/${month}/${year}`;
-                }
-            }
-
-            const formattedTime = formatTime24Hour(rawTime);
-
-            let paymentDisplay = 'Pay in Car';
-            if (rawPayment === 'cash' || rawPayment.includes('pay in car')) {
-                paymentDisplay = 'Pay in Car';
-            } else if (rawPayment === 'card' || rawPayment.includes('payment received')) {
-                paymentDisplay = 'Payment Received';
-            } else if (rawPayment === 'account') {
-                paymentDisplay = 'Account';
-            } else if (this.getAttribute("data-payment")) {
-                paymentDisplay = this.getAttribute("data-payment");
-            }
-
-            let viasArr = [];
-            if (viaJson) {
-                try {
-                    const parsed = JSON.parse(viaJson);
-                    if (Array.isArray(parsed)) viasArr = parsed;
-                } catch(e) {}
-            }
-            if (!viasArr.length && viaStr && viaStr !== '-' && viaStr !== 'undefined') {
-                viasArr = viaStr.split(/,|→/).map(s => s.trim()).filter(Boolean);
-            }
-
-            let viaLines = '';
-            if (viasArr.length === 1) {
-                const vText = typeof viasArr[0] === 'object' && viasArr[0].address ? viasArr[0].address : viasArr[0];
-                viaLines = `Via 1: ${vText}\n`;
-            } else if (viasArr.length > 1) {
-                viaLines = viasArr.map((v, i) => `Via ${i + 1}: ${typeof v === 'object' && v.address ? v.address : v}`).join('\n') + '\n';
-            }
-
-            let message = `Dear ${name},\n\n`;
-            message += `Please find booking confirmation for job reference: ${refNo}\n\n`;
-            message += `Job Date: ${formattedDate}\n`;
-            message += `Job Time: ${formattedTime}\n`;
-            message += `Phone No: ${phone}\n`;
-            message += `Pick up: ${pickup}\n`;
-            if (viaLines) {
-                message += viaLines;
-            }
-            message += `Drop off: ${dropoff}\n`;
-            message += `Flight No: ${flight}\n`;
-            message += `Vehicle Type: ${vehicle}\n`;
-            message += `Base Fare: ${fare}\n`;
-            message += `Parking: ${parking}\n`;
-            message += `Payment Type: ${paymentDisplay}\n\n`;
-            message += `Please let us know in case of any changes in your schedule.\n`;
-            message += `To download our app, Leave a review or visit the website, please tap the link below:\n\n`;
-            message += `https://linktr.ee/crowncarz\n\n`;
-            message += `Kind Regards,\nCrown Carz Ltd.\nTel: +44(0)1189 47 47 47\nEmail: info@crowncarz.com\nWebsite: www.crowncarz.com`;
-
-            document.getElementById("waBookingId").value = rawId;
-            document.getElementById("waRecipientPhone").value = phone;
-            document.getElementById("waMessageText").value = message;
-
-            const modal = new bootstrap.Modal(document.getElementById("sendWhatsAppModal"));
-            modal.show();
-        });
-    });
-
     document.getElementById("btnSendWhatsAppNow")?.addEventListener("click", async function() {
-        const rawId   = document.getElementById("waBookingId").value;
+        const rawId   = document.getElementById("waRawBookingId").value || document.getElementById("waBookingId").value;
         const phone   = document.getElementById("waRecipientPhone").value.trim();
         const message = document.getElementById("waMessageText").value.trim();
 
@@ -535,14 +613,16 @@ $(document).ready(function() {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",
+                    "Accept": "application/json",
                     "X-CSRF-TOKEN": document.querySelector('meta[name="csrf-token"]').content
                 },
                 body: JSON.stringify({ booking_id: rawId, phone: phone, message: message })
             });
-            const data = await res.json();
-            if (data.success) {
-                alert("✅ " + (data.message || "WhatsApp message sent successfully!"));
-                bootstrap.Modal.getInstance(document.getElementById("sendWhatsAppModal")).hide();
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && (data.success === true || data.status === 'success')) {
+                alert("✅ " + (data.message || "WhatsApp confirmation sent successfully!"));
+                const modal = bootstrap.Modal.getInstance(document.getElementById("sendWhatsAppModal"));
+                if (modal) modal.hide();
             } else {
                 alert("❌ " + (data.message || "Failed to send WhatsApp message."));
             }
@@ -556,37 +636,65 @@ $(document).ready(function() {
     });
 
     document.getElementById("btnSendWhatsAppReceiptModal")?.addEventListener("click", async function() {
-        const rawId = document.getElementById("waBookingId").value;
+        const rawId = document.getElementById("waRawBookingId").value || document.getElementById("waBookingId").value;
         const phone = document.getElementById("waRecipientPhone").value.trim();
+        if (!phone) { alert("Please enter a valid WhatsApp phone number."); return; }
         if (!rawId) { alert("Invalid booking ID for receipt."); return; }
-        sendReceiptViaWhatsApp(rawId, phone);
+        await sendReceiptViaWhatsApp(rawId, phone, this);
     });
 
-    document.querySelectorAll(".send-receipt-whatsapp-btn").forEach(btn => {
-        btn.addEventListener("click", function(e) {
-            e.preventDefault();
-            const rawId = this.getAttribute("data-booking-id");
-            const phone = this.getAttribute("data-phone");
-            sendReceiptViaWhatsApp(rawId, phone);
-        });
-    });
+    async function promptAndSendReceiptViaWhatsApp(bookingId, defaultPhone = '') {
+        let targetPhone = '';
+        if (typeof Swal !== 'undefined') {
+            const isDark = document.documentElement.getAttribute('data-bs-theme') === 'dark';
+            const res = await Swal.fire({
+                title: 'Send PDF Receipt via WhatsApp',
+                input: 'text',
+                inputLabel: 'Recipient WhatsApp Phone Number',
+                inputValue: defaultPhone || '',
+                inputPlaceholder: '+447123456789',
+                showCancelButton: true,
+                confirmButtonText: '<i class="bi bi-whatsapp me-1"></i> Send PDF Receipt',
+                confirmButtonColor: '#128C7E',
+                background: isDark ? '#111827' : '#ffffff',
+                color: isDark ? '#f8fafc' : '#1e293b',
+                inputValidator: (value) => {
+                    if (!value || !value.trim()) return 'Please enter a valid phone number!';
+                }
+            });
+            if (!res.isConfirmed || !res.value) return;
+            targetPhone = res.value.trim();
+        } else {
+            targetPhone = prompt("Enter recipient WhatsApp phone number for PDF Receipt:", defaultPhone || "");
+            if (!targetPhone || !targetPhone.trim()) return;
+            targetPhone = targetPhone.trim();
+        }
+        await sendReceiptViaWhatsApp(bookingId, targetPhone);
+    }
 
-    async function sendReceiptViaWhatsApp(bookingId, defaultPhone = '') {
-        const targetPhone = prompt("Enter recipient WhatsApp phone number for PDF Receipt:", defaultPhone || "");
-        if (!targetPhone) return;
+    async function sendReceiptViaWhatsApp(bookingId, targetPhone, triggerBtn = null) {
+        if (!bookingId || !targetPhone) return;
+
+        let origText = '';
+        if (triggerBtn) {
+            origText = triggerBtn.innerHTML;
+            triggerBtn.disabled = true;
+            triggerBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Generating PDF...';
+        }
 
         try {
-            const url = `{{ url('/booking') }}/${bookingId}/send-receipt-whatsapp`;
+            const url = `{{ url('/booking') }}/${encodeURIComponent(bookingId)}/send-receipt-whatsapp`;
             const res = await fetch(url, {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",
+                    "Accept": "application/json",
                     "X-CSRF-TOKEN": document.querySelector('meta[name="csrf-token"]').content
                 },
                 body: JSON.stringify({ phone: targetPhone })
             });
-            const data = await res.json();
-            if (data.success) {
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && (data.success === true || data.status === 'success')) {
                 alert("✅ " + (data.message || "PDF Receipt sent successfully via WhatsApp!"));
                 const modalEl = document.getElementById("sendWhatsAppModal");
                 const modal = bootstrap.Modal.getInstance(modalEl);
@@ -597,8 +705,14 @@ $(document).ready(function() {
         } catch (err) {
             console.error(err);
             alert("❌ Error sending PDF receipt on WhatsApp.");
+        } finally {
+            if (triggerBtn) {
+                triggerBtn.disabled = false;
+                triggerBtn.innerHTML = origText;
+            }
         }
     }
+</script>
 
 <!-- 🚗 Change Driver Modal (Completed Jobs) -->
 <div class="modal fade" id="changeDriverModal" tabindex="-1" aria-labelledby="changeDriverLabel" aria-hidden="true">
