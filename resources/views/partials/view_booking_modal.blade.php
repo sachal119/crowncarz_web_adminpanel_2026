@@ -294,8 +294,11 @@
                     <div id="modal-child_seat" class="fw-semibold text-dark">-</div>
                   </div>
                   <div class="col-sm-6">
-                    <div class="small text-muted" style="font-size: 0.78rem;">Payment Type</div>
-                    <div id="modal-payment_type" class="fw-semibold text-dark text-capitalize">-</div>
+                    <div class="small text-muted" style="font-size: 0.78rem;">Payment Type &amp; Status</div>
+                    <div class="d-flex align-items-center flex-wrap gap-1.5">
+                      <span id="modal-payment_type" class="fw-semibold text-dark text-capitalize">-</span>
+                      <span id="modal-payment_status_badge" class="d-none"></span>
+                    </div>
                   </div>
                   <div class="col-12">
                     <div class="small text-muted" style="font-size: 0.78rem;">Job Comments & Special Instructions</div>
@@ -1050,6 +1053,32 @@
 
         const payTypeEl = document.getElementById('modal-payment_type');
         if (payTypeEl) payTypeEl.textContent = modalPaymentText;
+
+        const payStatusBadgeEl = document.getElementById('modal-payment_status_badge');
+        if (payStatusBadgeEl) {
+            const pStatus = String(booking.payment_status || '').toLowerCase().trim();
+            const pProvider = booking.payment_provider ? (booking.payment_provider.toLowerCase() === 'shift4' ? 'Shift4' : 'Stripe') : '';
+            if (pStatus === 'paid') {
+                payStatusBadgeEl.className = 'badge bg-success-subtle text-success border border-success-subtle px-2 py-0.5';
+                payStatusBadgeEl.style.fontSize = '0.72rem';
+                payStatusBadgeEl.innerHTML = `<i class="bi bi-check-circle-fill me-1"></i>Paid${pProvider ? ' (' + pProvider + ')' : ''}`;
+            } else if (pStatus === 'pending' || pStatus === 'processing') {
+                payStatusBadgeEl.className = 'badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-2 py-0.5';
+                payStatusBadgeEl.style.fontSize = '0.72rem';
+                payStatusBadgeEl.innerHTML = `<i class="bi bi-hourglass-split me-1"></i>Pending${pProvider ? ' (' + pProvider + ')' : ''}`;
+            } else if (pStatus === 'failed') {
+                payStatusBadgeEl.className = 'badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-0.5';
+                payStatusBadgeEl.style.fontSize = '0.72rem';
+                payStatusBadgeEl.innerHTML = `<i class="bi bi-x-circle-fill me-1"></i>Failed${pProvider ? ' (' + pProvider + ')' : ''}`;
+            } else if (pStatus === 'refunded') {
+                payStatusBadgeEl.className = 'badge bg-secondary-subtle text-secondary border px-2 py-0.5';
+                payStatusBadgeEl.style.fontSize = '0.72rem';
+                payStatusBadgeEl.innerHTML = `<i class="bi bi-arrow-counterclockwise me-1"></i>Refunded`;
+            } else {
+                payStatusBadgeEl.className = 'd-none';
+                payStatusBadgeEl.innerHTML = '';
+            }
+        }
 
         const commentEl = document.getElementById('modal-comment');
         if (commentEl) commentEl.textContent = booking.job_comment || 'No special comments or instructions provided.';

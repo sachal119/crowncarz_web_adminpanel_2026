@@ -269,6 +269,57 @@
                         <input type="text" name="autocomplete_key" value="{{ $settings['autocomplete_key'] ?? '' }}" class="form-control rounded-pill shadow-sm">
                     </div>
 
+                    <!-- Payment Link Gateway Selector -->
+                    <div class="col-md-12">
+                        @php
+                            $activePayProvider = strtolower((string) ($settings['payment_link_provider'] ?? ($paymentConfig['provider'] ?? 'stripe')));
+                            $shift4Ready = $paymentConfig['shift4_configured'] ?? false;
+                            $stripeReady = $paymentConfig['stripe_configured'] ?? false;
+                            $shift4WebhookUrl = $paymentConfig['shift4_webhook_url'] ?? route('webhooks.shift4');
+                        @endphp
+                        <div class="p-3 p-md-4 rounded-4 border bg-light">
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                                <div>
+                                    <label for="paymentLinkProviderSelect" class="form-label fw-bold mb-0 text-dark">
+                                        <i class="bi bi-credit-card-2-front-fill text-warning me-1"></i> Send Payment Links Via
+                                    </label>
+                                    <div class="text-muted small">Choose which payment gateway generates customer payment links sent via SMS, Email, and Booking Checkout.</div>
+                                </div>
+                                <div class="d-flex gap-2 flex-wrap">
+                                    <span class="badge rounded-pill px-3 py-2 {{ $shift4Ready ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-secondary-subtle text-secondary border' }}">
+                                        <i class="bi {{ $shift4Ready ? 'bi-check-circle-fill' : 'bi-exclamation-circle' }} me-1"></i>
+                                        Shift4 Keys: {{ $shift4Ready ? 'Configured' : 'Not Set in .env' }}
+                                    </span>
+                                    <span class="badge rounded-pill px-3 py-2 {{ $stripeReady ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-secondary-subtle text-secondary border' }}">
+                                        <i class="bi {{ $stripeReady ? 'bi-check-circle-fill' : 'bi-exclamation-circle' }} me-1"></i>
+                                        Stripe Keys: {{ $stripeReady ? 'Configured' : 'Not Set in .env' }}
+                                    </span>
+                                </div>
+                            </div>
+
+                            <div class="row g-3 align-items-center">
+                                <div class="col-md-5">
+                                    <select name="payment_link_provider" id="paymentLinkProviderSelect" class="form-select rounded-pill shadow-sm fw-semibold">
+                                        <option value="shift4" {{ $activePayProvider === 'shift4' ? 'selected' : '' }}>Shift4 (dev.shift4.com)</option>
+                                        <option value="stripe" {{ $activePayProvider !== 'shift4' ? 'selected' : '' }}>Stripe Checkout</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-7">
+                                    <div class="input-group input-group-sm">
+                                        <span class="input-group-text fw-semibold">Shift4 Webhook URL</span>
+                                        <input type="text" id="shift4WebhookUrlInput" class="form-control font-monospace" value="{{ $shift4WebhookUrl }}" readonly>
+                                        <button type="button" class="btn btn-outline-secondary" onclick="navigator.clipboard?.writeText(document.getElementById('shift4WebhookUrlInput').value); this.innerHTML='<i class=\'bi bi-check2\'></i> Copied'; setTimeout(() => this.innerHTML='<i class=\'bi bi-clipboard\'></i> Copy', 1800);">
+                                            <i class="bi bi-clipboard"></i> Copy
+                                        </button>
+                                    </div>
+                                    <div class="form-text text-muted" style="font-size: 11.5px;">
+                                        Add this URL in Shift4 Dashboard → Settings → Webhooks (events: <code>CHARGE_SUCCEEDED</code>, <code>CHARGE_FAILED</code>, <code>CHARGE_REFUNDED</code>).
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
                     <!-- Receipt Custom Note -->
                     <div class="col-md-12">
                         <label class="form-label fw-semibold"><i class="bi bi-card-text text-warning me-1"></i> Receipt Note</label>

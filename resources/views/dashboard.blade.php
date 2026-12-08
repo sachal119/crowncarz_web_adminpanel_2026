@@ -1361,7 +1361,7 @@ td{
                 <span class="input-group-text bg-white border-end-0 text-muted"><i class="bi bi-credit-card-2-front-fill"></i></span>
                 <select name="payment_type" id="qb_payment_type" class="form-select border-start-0" style="border-radius: 0 8px 8px 0; font-size: 12.5px;">
                   <option value="cash" selected>Cash (Pay in car)</option>
-                  <option value="card">Card (Stripe payment link)</option>
+                  <option value="card">Card (Payment Link)</option>
                   <option value="account">Account</option>
                 </select>
               </div>

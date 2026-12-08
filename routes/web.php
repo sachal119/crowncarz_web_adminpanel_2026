@@ -31,7 +31,20 @@ use App\Http\Controllers\PageController;
 use App\Http\Controllers\CallSwitchWebhookController;
 use App\Http\Controllers\WebmailController;
 use App\Http\Controllers\AccountsWebmailController;
+use App\Http\Controllers\Shift4PaymentController;
 use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
+
+Route::post(
+    '/webhooks/shift4',
+    [Shift4PaymentController::class, 'handleWebhook']
+)
+    ->withoutMiddleware([ValidateCsrfToken::class])
+    ->name('webhooks.shift4');
+
+Route::get('/pay/shift4/{token}', [Shift4PaymentController::class, 'showCheckout'])
+    ->name('shift4.checkout.show');
+Route::post('/pay/shift4/{token}/charge', [Shift4PaymentController::class, 'processCharge'])
+    ->name('shift4.checkout.charge');
 
 Route::post(
     '/webhooks/callswitch/new-call',
@@ -147,6 +160,8 @@ Route::post('/booking/{booking}/send-receipt-whatsapp', [BookingController::clas
 // web.php
 Route::post('/booking/{booking}/payment', [BookingController::class, 'createStripePayment'])->name('booking.payment');
 Route::post('/admin/booking/{booking}/payment', [BookingController::class, 'createStripePayment']);
+Route::get('/booking/{booking}/payment-status', [Shift4PaymentController::class, 'bookingStatus'])->name('booking.payment.status');
+Route::get('/admin/booking/{booking}/payment-status', [Shift4PaymentController::class, 'bookingStatus']);
 
 
 

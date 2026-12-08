@@ -63,6 +63,15 @@ return [
         'key'    => env('STRIPE_KEY'),
     ],
 
+    'shift4' => [
+        'secret_key'     => env('SHIFT4_SECRET_KEY'),
+        'public_key'     => env('SHIFT4_PUBLIC_KEY'),
+        'api_url'        => env('SHIFT4_API_URL', 'https://api.shift4.com'),
+        'js_url'         => env('SHIFT4_JS_URL', 'https://js.dev.shift4.com/shift4.js'),
+        'currency'       => env('SHIFT4_CURRENCY', 'GBP'),
+        'webhook_secret' => env('SHIFT4_WEBHOOK_SECRET'),
+    ],
+
     'admin' => [
         'url' => env('ADMIN_URL', env('APP_URL', 'https://crowncarz.com/admin')),
     ],

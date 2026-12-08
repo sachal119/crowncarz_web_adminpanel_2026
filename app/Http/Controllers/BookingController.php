@@ -38,6 +38,7 @@ use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use App\Services\MySmsService;
 use App\Services\WhatsAppGatewayService;
+use App\Services\Shift4PaymentService;
 
 class BookingController extends Controller
 {
@@ -1657,7 +1658,9 @@ private function formatPhone($phone)
 
         if ($bookingKey) {
             $this->firebase->updateData('bookings/' . $bookingKey, [
-                'status' => 'upcoming',
+                'status'         => 'upcoming',
+                'payment_status' => 'paid',
+                'paid_at'        => now()->toDateTimeString(),
             ]);
         }
 
@@ -3688,38 +3691,54 @@ if (isset($validated['via_addresses']) && is_array($validated['via_addresses']))
      * 5. Stripe Payment Link (if payment_type = 'card')
      * ==========================
      */
-    // 5. Handle payment type
+    // 5. Handle payment type (Dynamic Shift4 / Stripe based on System Settings)
     if ($validated['payment_type'] === 'card') {
-        // Stripe payment
-        Stripe::setApiKey(config('services.stripe.secret'));
-        $session = StripeSession::create([
-            'payment_method_types' => ['card'],
-            'line_items' => [[
-                'price_data' => [
-                    'currency' => 'usd',
-                    'product_data' => ['name' => 'Booking Payment (' . $bookingData['ref_no'] . ')'],
-                    'unit_amount' => ($validated['price'] ?? 10) * 100,
-                ],
-                'quantity' => 1,
-            ]],
-            'mode' => 'payment',
-            'success_url' => route('payment.success', ['booking_id' => $bookingId]),
-            'cancel_url'  => route('payment.cancel', ['booking_id' => $bookingId]),
-            'metadata' => ['booking_id' => $bookingId, 'passenger_email' => $validated['email']],
-        ]);
+        $shift4Service = app(Shift4PaymentService::class);
+        $activeProvider = $shift4Service->getActivePaymentProvider();
+        $cardAmount = (float) ($validated['price'] ?? 10);
 
-        $paymentLink = $session->url;
+        if ($activeProvider === 'shift4') {
+            $shift4Link = $shift4Service->createPaymentLink($bookingId, $bookingData, $cardAmount, 'GBP');
+            $paymentLink = $shift4Link['url'];
+        } else {
+            // Stripe payment
+            Stripe::setApiKey(config('services.stripe.secret'));
+            $session = StripeSession::create([
+                'payment_method_types' => ['card'],
+                'line_items' => [[
+                    'price_data' => [
+                        'currency' => 'gbp',
+                        'product_data' => ['name' => 'Booking Payment (' . $bookingData['ref_no'] . ')'],
+                        'unit_amount' => (int) round($cardAmount * 100),
+                    ],
+                    'quantity' => 1,
+                ]],
+                'mode' => 'payment',
+                'success_url' => route('payment.success', ['booking_id' => $bookingId]),
+                'cancel_url'  => route('payment.cancel', ['booking_id' => $bookingId]),
+                'metadata' => ['booking_id' => $bookingId, 'passenger_email' => $validated['email']],
+            ]);
 
-        // Save payment in Firebase
-        $this->firebase->pushData('payments', [
-            'booking_id'   => $bookingId,
-            'email'        => $validated['email'],
-            'amount'       => $validated['price'] ?? 10,
-            'currency'     => 'usd',
-            'payment_link' => $paymentLink,
-            'status'       => 'pending',
-            'created_at'   => now()->toDateTimeString(),
-        ]);
+            $paymentLink = $session->url;
+
+            // Save payment in Firebase
+            $this->firebase->pushData('payments', [
+                'booking_id'   => $bookingId,
+                'email'        => $validated['email'],
+                'amount'       => $cardAmount,
+                'currency'     => 'gbp',
+                'provider'     => 'stripe',
+                'payment_link' => $paymentLink,
+                'status'       => 'pending',
+                'created_at'   => now()->toDateTimeString(),
+            ]);
+
+            $this->firebase->updateData("bookings/{$bookingId}", [
+                'payment_link'     => $paymentLink,
+                'payment_provider' => 'stripe',
+                'payment_status'   => 'pending',
+            ]);
+        }
         
         
         
@@ -4457,44 +4476,69 @@ public function createStripePayment(Request $request, $bookingId)
             ], 404);
         }
 
-        $stripeSecret = config('services.stripe.secret') ?: env('STRIPE_SECRET');
-        if (empty($stripeSecret)) {
-            Log::error('Stripe secret key is not configured.');
-            return response()->json([
-                'status'  => 'error',
-                'message' => 'Stripe secret key is not configured. Please set STRIPE_SECRET in your server .env file.'
-            ], 500);
-        }
-
-        Stripe::setApiKey($stripeSecret);
+        $shift4Service = app(Shift4PaymentService::class);
+        $activeProvider = $shift4Service->getActivePaymentProvider();
+        $providerLabel = $activeProvider === 'shift4' ? 'Shift4' : 'Stripe';
 
         $amount = (float) $request->amount;
         $formattedAmount = '£' . number_format($amount, 2);
         $unitAmount = (int) round($amount * 100);
         $refNo = $booking['ref_no'] ?? $bookingId;
+        $paymentUrl = '';
 
-        // Create Stripe checkout session
-        Log::info('Creating Stripe checkout session', ['amount' => $amount, 'bookingId' => $bookingId]);
-        $session = StripeSession::create([
-            'payment_method_types' => ['card'],
-            'line_items' => [[
-                'price_data' => [
-                    'currency' => 'gbp',
-                    'product_data' => [
-                        'name' => 'Booking Payment (REF: ' . $refNo . ')'
+        if ($activeProvider === 'shift4') {
+            if (!$shift4Service->isConfigured()) {
+                Log::error('Shift4 API keys are not configured.');
+                return response()->json([
+                    'status'  => 'error',
+                    'message' => 'Shift4 API keys are not configured. Please set SHIFT4_SECRET_KEY and SHIFT4_PUBLIC_KEY in your server .env file.'
+                ], 500);
+            }
+
+            Log::info('Creating Shift4 payment link', ['amount' => $amount, 'bookingId' => $bookingId]);
+            $shift4Link = $shift4Service->createPaymentLink((string) $bookingId, $booking, $amount, 'GBP');
+            $paymentUrl = $shift4Link['url'];
+        } else {
+            $stripeSecret = config('services.stripe.secret') ?: env('STRIPE_SECRET');
+            if (empty($stripeSecret)) {
+                Log::error('Stripe secret key is not configured.');
+                return response()->json([
+                    'status'  => 'error',
+                    'message' => 'Stripe secret key is not configured. Please set STRIPE_SECRET in your server .env file.'
+                ], 500);
+            }
+
+            Stripe::setApiKey($stripeSecret);
+
+            // Create Stripe checkout session
+            Log::info('Creating Stripe checkout session', ['amount' => $amount, 'bookingId' => $bookingId]);
+            $session = StripeSession::create([
+                'payment_method_types' => ['card'],
+                'line_items' => [[
+                    'price_data' => [
+                        'currency' => 'gbp',
+                        'product_data' => [
+                            'name' => 'Booking Payment (REF: ' . $refNo . ')'
+                        ],
+                        'unit_amount' => $unitAmount,
                     ],
-                    'unit_amount' => $unitAmount,
-                ],
-                'quantity' => 1
-            ]],
-            'mode' => 'payment',
-            'success_url' => route('payment.success', ['booking_id' => $bookingId]),
-            'cancel_url'  => route('dashboard'),
-            'metadata'    => ['booking_id' => $bookingId]
-        ]);
+                    'quantity' => 1
+                ]],
+                'mode' => 'payment',
+                'success_url' => route('payment.success', ['booking_id' => $bookingId]),
+                'cancel_url'  => route('dashboard'),
+                'metadata'    => ['booking_id' => $bookingId]
+            ]);
 
-        // Save payment link in Firebase
-        $this->firebase->updateData("bookings/{$bookingId}", ['payment_link' => $session->url]);
+            $paymentUrl = $session->url;
+
+            // Save payment link in Firebase
+            $this->firebase->updateData("bookings/{$bookingId}", [
+                'payment_link'     => $paymentUrl,
+                'payment_provider' => 'stripe',
+                'payment_status'   => 'pending',
+            ]);
+        }
 
         $method = $request->input('method');
 
@@ -4503,9 +4547,11 @@ public function createStripePayment(Request $request, $bookingId)
             $userPhone = $booking['phone_no'] ?? null;
             if (empty($userPhone)) {
                 return response()->json([
-                    'status'      => 'error',
-                    'message'     => 'No customer phone number found in this booking to send SMS.',
-                    'payment_url' => $session->url
+                    'status'         => 'error',
+                    'provider'       => $activeProvider,
+                    'provider_label' => $providerLabel,
+                    'message'        => 'No customer phone number found in this booking to send SMS.',
+                    'payment_url'    => $paymentUrl
                 ], 422);
             }
 
@@ -4528,32 +4574,77 @@ public function createStripePayment(Request $request, $bookingId)
                 $cleanPhone = '+' . $digitsOnly;
             }
 
-            $messageText = "Crown Carz Payment Link\nREF: {$refNo}\nAmount: {$formattedAmount}\nPay securely: {$session->url}";
+            $messageText = "Crown Carz Payment Link\nREF: {$refNo}\nAmount: {$formattedAmount}\nPay securely: {$paymentUrl}";
 
             $smsResult = app(MySmsService::class)->send($cleanPhone, $messageText);
 
             if (!($smsResult['success'] ?? false)) {
                 Log::warning('Payment link SMS delivery failed', [
-                    'phone'  => $cleanPhone,
-                    'result' => $smsResult
+                    'phone'    => $cleanPhone,
+                    'provider' => $activeProvider,
+                    'result'   => $smsResult
                 ]);
                 return response()->json([
-                    'status'      => 'error',
-                    'message'     => 'Payment session created, but SMS delivery failed: ' . ($smsResult['message'] ?? 'Unable to send SMS.'),
-                    'payment_url' => $session->url,
-                    'details'     => $smsResult
+                    'status'         => 'error',
+                    'provider'       => $activeProvider,
+                    'provider_label' => $providerLabel,
+                    'message'        => "{$providerLabel} payment link created, but SMS delivery failed: " . ($smsResult['message'] ?? 'Unable to send SMS.'),
+                    'payment_url'    => $paymentUrl,
+                    'details'        => $smsResult
                 ], 502);
             }
 
             if (method_exists($this, 'recordBookingActivity')) {
-                $this->recordBookingActivity($bookingId, 'SMS Sent', 'Sent Payment Link SMS to ' . $cleanPhone);
+                $this->recordBookingActivity($bookingId, 'SMS Sent', "Sent {$providerLabel} Payment Link SMS to {$cleanPhone}");
             }
 
             return response()->json([
-                'status'      => 'success',
-                'mode'        => 'sms',
-                'message'     => 'Payment link sent via SMS successfully to ' . $cleanPhone,
-                'payment_url' => $session->url
+                'status'         => 'success',
+                'mode'           => 'sms',
+                'provider'       => $activeProvider,
+                'provider_label' => $providerLabel,
+                'message'        => "{$providerLabel} payment link sent via SMS successfully to {$cleanPhone}",
+                'payment_url'    => $paymentUrl
+            ]);
+        }
+
+        // Mode 1b: Send via WhatsApp
+        if ($method === 'whatsapp') {
+            $userPhone = $booking['phone_no'] ?? null;
+            if (empty($userPhone)) {
+                return response()->json([
+                    'status'         => 'error',
+                    'provider'       => $activeProvider,
+                    'provider_label' => $providerLabel,
+                    'message'        => 'No customer phone number found in this booking to send WhatsApp.',
+                    'payment_url'    => $paymentUrl
+                ], 422);
+            }
+
+            $messageText = "Crown Carz Payment Link\nREF: {$refNo}\nAmount: {$formattedAmount}\nPay securely: {$paymentUrl}";
+            $waResult = app(WhatsAppGatewayService::class)->sendTextMessage((string) $userPhone, $messageText);
+
+            if (!($waResult['success'] ?? false)) {
+                return response()->json([
+                    'status'         => 'error',
+                    'provider'       => $activeProvider,
+                    'provider_label' => $providerLabel,
+                    'message'        => "{$providerLabel} payment link created, but WhatsApp delivery failed: " . ($waResult['message'] ?? 'Unable to send WhatsApp message.'),
+                    'payment_url'    => $paymentUrl,
+                ], 502);
+            }
+
+            if (method_exists($this, 'recordBookingActivity')) {
+                $this->recordBookingActivity($bookingId, 'WhatsApp Sent', "Sent {$providerLabel} Payment Link via WhatsApp to {$userPhone}");
+            }
+
+            return response()->json([
+                'status'         => 'success',
+                'mode'           => 'whatsapp',
+                'provider'       => $activeProvider,
+                'provider_label' => $providerLabel,
+                'message'        => "{$providerLabel} payment link sent via WhatsApp successfully to {$userPhone}",
+                'payment_url'    => $paymentUrl
             ]);
         }
 
@@ -4562,15 +4653,17 @@ public function createStripePayment(Request $request, $bookingId)
             $userEmail = $booking['email'] ?? null;
             if (empty($userEmail)) {
                 return response()->json([
-                    'status'      => 'error',
-                    'message'     => 'No customer email address found in this booking to send payment link.',
-                    'payment_url' => $session->url
+                    'status'         => 'error',
+                    'provider'       => $activeProvider,
+                    'provider_label' => $providerLabel,
+                    'message'        => 'No customer email address found in this booking to send payment link.',
+                    'payment_url'    => $paymentUrl
                 ], 422);
             }
 
             try {
                 Mail::send('emails.payment-link', [
-                    'paymentUrl' => $session->url,
+                    'paymentUrl' => $paymentUrl,
                     'bookingRef' => $refNo,
                     'amount'     => $formattedAmount,
                     'bookingId'  => $bookingId
@@ -4581,34 +4674,41 @@ public function createStripePayment(Request $request, $bookingId)
                 });
 
                 if (method_exists($this, 'recordBookingActivity')) {
-                    $this->recordBookingActivity($bookingId, 'Email Sent', 'Payment link emailed to ' . $userEmail);
+                    $this->recordBookingActivity($bookingId, 'Email Sent', "{$providerLabel} payment link emailed to {$userEmail}");
                 }
 
                 return response()->json([
-                    'status'      => 'success',
-                    'mode'        => 'email',
-                    'message'     => 'Payment link emailed successfully to ' . $userEmail,
-                    'payment_url' => $session->url
+                    'status'         => 'success',
+                    'mode'           => 'email',
+                    'provider'       => $activeProvider,
+                    'provider_label' => $providerLabel,
+                    'message'        => "{$providerLabel} payment link emailed successfully to {$userEmail}",
+                    'payment_url'    => $paymentUrl
                 ]);
             } catch (\Throwable $mailEx) {
                 Log::error('Failed to send payment email', [
                     'bookingId' => $bookingId,
                     'email'     => $userEmail,
+                    'provider'  => $activeProvider,
                     'error'     => $mailEx->getMessage()
                 ]);
                 return response()->json([
-                    'status'      => 'error',
-                    'message'     => 'Payment link created, but email could not be sent: ' . $mailEx->getMessage(),
-                    'payment_url' => $session->url
+                    'status'         => 'error',
+                    'provider'       => $activeProvider,
+                    'provider_label' => $providerLabel,
+                    'message'        => "{$providerLabel} payment link created, but email could not be sent: " . $mailEx->getMessage(),
+                    'payment_url'    => $paymentUrl
                 ], 502);
             }
         }
 
-        // Mode 3: Pay Now (Redirect to Stripe checkout)
+        // Mode 3: Pay Now (Redirect to Shift4 or Stripe checkout)
         return response()->json([
-            'status'      => 'success',
-            'mode'        => 'pay',
-            'payment_url' => $session->url
+            'status'         => 'success',
+            'mode'           => 'pay',
+            'provider'       => $activeProvider,
+            'provider_label' => $providerLabel,
+            'payment_url'    => $paymentUrl
         ]);
 
     } catch (\Illuminate\Validation\ValidationException $e) {

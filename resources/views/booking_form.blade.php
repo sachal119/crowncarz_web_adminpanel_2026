@@ -2531,7 +2531,9 @@ async function makePayment(mode = false) {
     // Show SweetAlert Loading
     const loadingTitle = mode === 'sms' 
         ? 'Sending Payment Link via SMS...' 
-        : (mode === true ? 'Sending Payment Link via Email...' : 'Initializing Stripe Checkout...');
+        : (mode === 'whatsapp'
+            ? 'Sending Payment Link via WhatsApp...'
+            : (mode === true ? 'Sending Payment Link via Email...' : 'Initializing Payment Checkout...'));
     
     if (window.ccAlert) {
         window.ccAlert.loading(loadingTitle, 'Connecting to payment provider, please wait...');
@@ -2594,10 +2596,11 @@ async function makePayment(mode = false) {
                 return;
             }
 
-            // Mode: PAY NOW (Redirect to Stripe checkout)
+            // Mode: PAY NOW (Redirect to selected Shift4 or Stripe checkout)
             if (data.payment_url) {
+                const gwLabel = data.provider_label || 'Payment Gateway';
                 if (window.ccAlert) {
-                    window.ccAlert.loading('Redirecting to Stripe...', 'Please complete payment on the Stripe page.');
+                    window.ccAlert.loading(`Redirecting to ${gwLabel}...`, `Please complete payment on the ${gwLabel} checkout page.`);
                 }
                 window.location.href = data.payment_url;
                 return;
