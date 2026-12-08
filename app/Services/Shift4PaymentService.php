@@ -124,9 +124,13 @@ class Shift4PaymentService
             'created_at'    => now()->toDateTimeString(),
         ]);
 
-        if (is_string($paymentNode) && $paymentNode !== '') {
+        $paymentRecordKey = is_object($paymentNode) && method_exists($paymentNode, 'getKey')
+            ? (string) $paymentNode->getKey()
+            : (is_string($paymentNode) ? $paymentNode : '');
+
+        if ($paymentRecordKey !== '') {
             $this->firebase->updateData("shift4_payment_links/{$token}", [
-                'payment_record_key' => $paymentNode,
+                'payment_record_key' => $paymentRecordKey,
             ]);
         }
 

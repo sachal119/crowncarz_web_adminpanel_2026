@@ -151,6 +151,15 @@ class FirebaseService
         }
     }
     
+    // ✅ Set/overwrite data with cache busting
+    public function setData($path, $data)
+    {
+        $res = $this->database->getReference($path)->set($data);
+        $this->forgetReferenceData((string) $path);
+        $this->forgetCachedData($path);
+        return $res;
+    }
+
     // ✅ Update existing data with cache busting
     public function updateData($path, $data)
     {

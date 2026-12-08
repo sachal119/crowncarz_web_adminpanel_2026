@@ -81,6 +81,9 @@ class SystemSettingsController extends Controller
             $ref->set($data);
         }
 
+        $this->firebase->forgetReferenceData('system_settings');
+        $this->firebase->forgetCachedData('system_settings');
+
         return redirect()->route('system.settings')
             ->with('success', 'System settings saved successfully!');
     }
